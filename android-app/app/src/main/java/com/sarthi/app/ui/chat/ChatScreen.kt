@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Log
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import java.util.Locale
+import java.io.IOException
+import retrofit2.HttpException
 
 // SARATHI COLOUR PALETTE
 
@@ -288,13 +291,14 @@ fun ChatScreen() {
         scope.launch {
 
             try {
-
+                Log.d("ConversationTest", "Sending chat request | Conversation ID: $conversationId")
                 val response = chatRepository.sendMessage(
                     message = userMessage,
                     conversationId = conversationId
                 )
 
                 // Save conversation ID
+                Log.d("ConversationTest", "API Response: ${response.reply}")
                 conversationId = response.conversation_id
 
                 // Show Sarathi's reply
@@ -306,17 +310,48 @@ fun ChatScreen() {
 
                 nextId++
 
-            } catch (e: Exception) {
 
-                // Show error if API call fails
+            } catch (e: IOException) {
+                Log.e("SarathiAPI", "Network error", e)
+
                 messages = messages + ChatMessage(
                     id = nextId,
-                    text = "Sorry, I couldn't connect to the server. Please try again.\n\nError: ${e.message}",
+                    text = "Unable to connect to the server. Please check your internet connection and try again.",
                     isUser = false
                 )
+                nextId++
 
+            } catch (e: HttpException) {
+                Log.e("SarathiAPI", "HTTP error: ${e.code()}", e)
+                Log.e("SarathiAPI", "Request URL: ${e.response()?.raw()?.request?.url}")
+
+                val errorMessage = when (e.code()) {
+                    400 -> "Invalid request. Please try again."
+                    401, 403 -> "You are not authorized to access this service."
+                    404 -> "The requested service could not be found."
+                    429 -> "Too many requests. Please wait and try again."
+                    in 500..599 -> "Sarathi's server is temporarily unavailable. Please try again later."
+                    else -> "Something went wrong. Please try again."
+                }
+
+                messages = messages + ChatMessage(
+                    id = nextId,
+                    text = errorMessage,
+                    isUser = false
+                )
+                nextId++
+
+            } catch (e: Exception) {
+                Log.e("SarathiAPI", "Unexpected error", e)
+
+                messages = messages + ChatMessage(
+                    id = nextId,
+                    text = "Error: ${e.javaClass.simpleName}\n${e.message}",
+                    isUser = false
+                )
                 nextId++
             }
+
 
             isSending = false
         }

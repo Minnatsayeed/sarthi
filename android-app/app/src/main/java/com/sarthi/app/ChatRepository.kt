@@ -1,6 +1,6 @@
 package com.sarthi.app
 
-
+import retrofit2.HttpException
 
 class ChatRepository {
 
@@ -20,7 +20,7 @@ class ChatRepository {
             return response.body()
                 ?: throw Exception("Empty response from server")
         } else {
-            throw Exception("API Error: ${response.code()}")
+            throw HttpException(response)
         }
     }
 }
