@@ -31,8 +31,6 @@ Sarthi is a multilingual AI-powered smartphone companion designed to help elderl
 Phase 1: Foundation and setup.
 
 
-# Sarthi – AI Voice Assistant for Elderly Users
-
 ## Phase 1 – Completion Status
 
 Phase 1 focuses on establishing the basic Android application,
