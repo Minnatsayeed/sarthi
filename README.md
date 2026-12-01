@@ -62,7 +62,7 @@ For Android Emulator:
 http://10.0.2.2:8000
 
 For a Physical Android Device:
-http://YOUR_COMPUTER_LAN_IP:8000
+`http://YOUR_COMPUTER_LAN_IP:8000`
 
 ### Available Endpoints
 
