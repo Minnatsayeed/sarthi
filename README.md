@@ -22,10 +22,100 @@ Sarthi is a multilingual AI-powered smartphone companion designed to help elderl
 
 ## Project Structure
 
-- `android-app/` — Android application
-- `backend/` — Python backend
-- `docs/` — Project documentation
+- `android-app/` ï¿½ Android application
+- `backend/` ï¿½ Python backend
+- `docs/` ï¿½ Project documentation
 
 ## Project Status
 
 Phase 1: Foundation and setup.
+
+
+# Sarthi â€“ AI Voice Assistant for Elderly Users
+
+## Phase 1 â€“ Completion Status
+
+Phase 1 focuses on establishing the basic Android application,
+Python backend, and communication between them.
+
+### Completed Tasks
+
+- Created the initial Android application using Kotlin and Jetpack Compose.
+- Set up the Python backend using FastAPI.
+- Configured the backend to run using Uvicorn.
+- Created basic backend API endpoints.
+- Established the initial Android-to-backend communication.
+- Created the shared GitHub repository.
+- Added project documentation and setup instructions.
+
+### Technology Stack
+
+- Android: Kotlin, Jetpack Compose
+- Backend: Python, FastAPI
+- Server: Uvicorn
+- Version Control: Git and GitHub
+
+
+## API Documentation
+
+### Base URL
+
+For Android Emulator:
+http://10.0.2.2:8000
+
+For a Physical Android Device:
+http://YOUR_COMPUTER_LAN_IP:8000
+
+### Available Endpoints
+
+#### 1. Welcome Endpoint
+
+- Method: GET
+- Route: /
+- Description: Checks whether the backend server is responding.
+
+Response:
+
+{
+  "message": "Welcome to Sarthi!"
+}
+
+#### 2. Health Check Endpoint
+
+- Method: GET
+- Route: /health
+- Description: Checks the health status of the backend.
+
+Response:
+
+{
+  "status": "healthy",
+  "project": "Sarthi"
+}
+
+### API Communication
+
+- Backend framework: FastAPI
+- Data format: JSON
+- HTTP method currently supported: GET
+- Default backend port: 8000
+
+
+## Known Limitations
+
+The current Phase 1 version is an initial prototype.
+
+The following features are not yet implemented:
+
+1. AI-powered voice understanding and conversation.
+2. Integration with external AI models.
+3. Automated smartphone task execution.
+4. Medicine reminder functionality.
+5. Online shopping and cab booking assistance.
+6. Financial task assistance.
+7. Screen-sharing and advanced accessibility features.
+
+These features are planned for future development phases.
+
+Currently, the backend provides basic health-check
+and welcome endpoints only.
