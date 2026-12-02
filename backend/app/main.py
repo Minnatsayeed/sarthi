@@ -113,7 +113,7 @@ def chat(request: ChatRequest):
     # Prepare previous conversation messages
     history = []
 
-    for turn in conversations[conversation_id]:
+    for turn in conversations[conversation_id][-10:]:
 
         history.append(
             types.Content(
