@@ -34,15 +34,9 @@ def build_system_instruction(preferences: dict) -> str:
         preferences.get("instruction_style", "step_by_step")
     ).strip().lower()
 
-    if instruction_style not in ("step_by_step", "direct"):
+    if instruction_style not in ("step_by_step", "normal"):
         instruction_style = "step_by_step"
 
-    speech_speed = str(
-        preferences.get("speech_speed", "slow")
-    ).strip().lower()
-
-    if speech_speed not in ("slow", "normal"):
-        speech_speed = "slow"
 
     # Build the personalised system instruction
     system_instruction = f"""
@@ -54,7 +48,6 @@ USER PREFERENCES:
 1. Preferred language: {preferred_language}
 2. Explanation level: {explanation_level}
 3. Instruction style: {instruction_style}
-4. Speech speed preference: {speech_speed}
 
 LANGUAGE BEHAVIOUR:
 - Respond in the user's preferred language by default.
