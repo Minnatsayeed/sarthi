@@ -10,7 +10,7 @@ from google import genai
 from google.genai import types
 from typing import Literal
 from app.database import init_db, get_db_connection
-
+from app.response_handler import build_system_instruction
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("sarthi")
@@ -102,26 +102,6 @@ def get_user_preferences(user_id):
         connection.close()
 
 
-def build_system_instruction(preferences):
-    preference_instruction = f"""
-USER PREFERENCES:
-- Default language: {preferences["preferred_language"]}
-- Explanation level: {preferences["explanation_level"]}
-- Instruction style: {preferences["instruction_style"]}
-
-Follow these preferences:
-1. Use the preferred language by default.
-2. If the user clearly switches to another supported language,
-   follow the language they are currently using.
-3. For simple explanations, use everyday words and short sentences.
-4. For detailed explanations, provide more context and useful details.
-5. For step-by-step instructions, explain one action at a time.
-6. For normal instruction style, answer naturally without forcing
-   numbered steps.
-7. Remain patient, friendly and respectful.
-"""
-
-    return SYSTEM_INSTRUCTION + "\n" + preference_instruction
 
     if not user_id:
         return defaults
