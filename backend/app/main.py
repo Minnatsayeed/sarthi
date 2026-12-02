@@ -22,7 +22,16 @@ load_dotenv(dotenv_path=env_path)
 
 # Initialize Gemini
 MODEL_NAME = "gemini-3.5-flash-lite"
-client = genai.Client()
+client = genai.Client(
+    http_options=types.HttpOptions(
+        retry_options=types.HttpRetryOptions(
+            attempts=3,
+            initial_delay=1.0,
+            max_delay=4.0,
+            exp_base=2.0
+        )
+    )
+)
 
 
 app = FastAPI(title="Sarthi Backend")
