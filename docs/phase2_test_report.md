@@ -1,26 +1,57 @@
-Sarthi Phase 2 — Test Report
+## 1. Project Information
 
-Project Information
+| Field | Details |
+|---|---|
+| Project Name | Sarthi AI Assistant |
+| Phase | Phase 2 |
+| Team Role | Member 4 — Testing & Documentation |
+| Testing Status | Pending |
 
-Project: Sarthi AI Assistant
-Phase: Phase 2
-Role: Testing + Documentation
+## 2. Objective
 
-Testing Summary
+The objective of Phase 2 testing is to verify that Sarthi provides dynamic, contextual, multilingual, and elderly-friendly AI responses after Gemini integration.
 
-Test Case| Expected Result| Actual Result| Status
-English conversation| Correct English response| Pending| Not Tested
-Hindi conversation| Correct Hindi response| Pending| Not Tested
-Bengali conversation| Correct Bengali response| Pending| Not Tested
-Follow-up question| Context maintained| Pending| Not Tested
-New conversation| Fresh context| Pending| Not Tested
-Empty message| Proper validation| Pending| Not Tested
-API failure| Friendly error message| Pending| Not Tested
+## 3. Testing Scope
 
-Bugs Found
+The following features will be evaluated:
 
-No bugs reported yet.
+- Multilingual responses in English, Hindi, and Bengali
+- Conversation context and follow-up questions
+- AI response quality and clarity
+- User preference handling
+- API error handling and response validation
+- Android and backend integration
 
-Overall Status
+## 4. Testing Summary
 
-Testing has not started.
+Testing will cover multilingual communication, conversation continuity, response quality, and error handling.
+
+Detailed test results will be documented as features become available.
+
+
+## 5. Test Results
+
+| Test Case | Expected Result | Actual Result | Status |
+|---|---|---|---|
+| English | Correct English response | Not tested | Pending |
+| Hindi | Correct Hindi response | Not tested | Pending |
+| Bengali | Correct Bengali response | Not tested | Pending |
+| Conversation Context | Context maintained | Not tested | Pending |
+
+## 6. Bugs and Observations
+
+No bugs have been reported yet.
+
+Testing observations and identified issues will be documented here during implementation.
+
+
+## 7. Overall Status
+
+Status: Testing Pending
+
+Testing will be conducted incrementally as Phase 2 features become available.
+
+
+## 8. Conclusion
+
+Phase 2 testing will help ensure that Sarthi becomes a reliable, accessible, multilingual, and user-friendly AI assistant for elderly users.
