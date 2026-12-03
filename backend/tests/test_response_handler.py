@@ -19,7 +19,7 @@ class TestLanguageBehaviour(unittest.TestCase):
 
     def test_current_message_language_has_priority(self):
         self.assertIn("current message", self.instruction)
-        self.assertIn("identifiable language in the current message", self.instruction)
+        self.assertIn("reasonably identifiable", self.instruction)
 
     def test_saved_preference_is_used_as_fallback(self):
         self.assertIn("saved preferred_language", self.instruction)
@@ -31,7 +31,8 @@ class TestLanguageBehaviour(unittest.TestCase):
         self.assertIn("dominant language", self.instruction)
 
     def test_other_language_words_are_preserved(self):
-        self.assertIn("commonly used words and expressions", self.instruction)
+        self.assertIn("commonly used", self.instruction)
+        self.assertIn("mixed-language expressions", self.instruction)
 
     def test_user_preferences_are_preserved(self):
         self.assertIn("preferred language: bengali", self.instruction)
