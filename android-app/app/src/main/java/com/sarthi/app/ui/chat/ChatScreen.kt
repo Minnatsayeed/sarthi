@@ -2,6 +2,7 @@
 package com.sarthi.app.ui.chat
 
 import com.sarthi.app.ChatRepository
+import com.sarthi.app.getOrCreateUserId
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,6 +11,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import com.sarthi.app.ui.settings.SettingsScreen
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,12 +34,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.io.IOException
 import retrofit2.HttpException
-
+import androidx.compose.runtime.remember
 // SARATHI COLOUR PALETTE
 
 private val SarathiBackground = Color(0xFFF7F6F0)
@@ -58,6 +62,7 @@ data class ChatMessage(
 fun ChatScreen() {
 
     val context = LocalContext.current
+    val userId: String = getOrCreateUserId(context)
     val scope = rememberCoroutineScope()
 
     var message by remember { mutableStateOf("") }
@@ -293,6 +298,7 @@ fun ChatScreen() {
             try {
                 Log.d("ConversationTest", "Sending chat request | Conversation ID: $conversationId")
                 val response = chatRepository.sendMessage(
+                    userId = userId,
                     message = userMessage,
                     conversationId = conversationId
                 )
@@ -346,7 +352,7 @@ fun ChatScreen() {
 
                 messages = messages + ChatMessage(
                     id = nextId,
-                    text = "Error: ${e.javaClass.simpleName}\n${e.message}",
+                    text = "Something went wrong. Please check your internet connection and try again.",
                     isUser = false
                 )
                 nextId++
@@ -454,7 +460,10 @@ fun ChatScreen() {
                         NavigationDrawerItemDefaults.ItemPadding
                     ),
                     colors = NavigationDrawerItemDefaults.colors(
-                        unselectedContainerColor = Color.Transparent
+                        unselectedTextColor = Color.DarkGray,
+                        unselectedIconColor = Color.DarkGray,
+                        selectedTextColor = Color(0xFF2E7D32),
+                        selectedIconColor = Color(0xFF2E7D32)
                     )
                 )
 
@@ -470,9 +479,11 @@ fun ChatScreen() {
                         NavigationDrawerItemDefaults.ItemPadding
                     ),
                     colors = NavigationDrawerItemDefaults.colors(
-                        selectedContainerColor = SarathiUserBubble,
-                        selectedTextColor = SarathiGreen,
-                        selectedIconColor = SarathiGreen
+                        unselectedTextColor = Color.DarkGray,
+                        unselectedIconColor = Color.DarkGray,
+                        selectedTextColor = Color(0xFF2E7D32),
+                        selectedIconColor = Color(0xFF2E7D32),
+                        selectedContainerColor = SarathiUserBubble
                     )
                 )
 
@@ -486,32 +497,66 @@ fun ChatScreen() {
                     },
                     modifier = Modifier.padding(
                         NavigationDrawerItemDefaults.ItemPadding
+                    ),
+                    colors = NavigationDrawerItemDefaults.colors(
+                        unselectedTextColor = Color.DarkGray,
+                        unselectedIconColor = Color.DarkGray,
+                        selectedTextColor = Color(0xFF2E7D32),
+                        selectedIconColor = Color(0xFF2E7D32),
+                        selectedContainerColor = SarathiUserBubble
                     )
                 )
 
                 NavigationDrawerItem(
-                    label = { Text("Settings", fontSize = 18.sp) },
-                    icon = { Text("⚙", fontSize = 22.sp) },
+                    label = {
+                        Text("Settings", fontSize = 18.sp)
+                    },
+                    icon = {
+                        Text("⚙", fontSize = 22.sp)
+                    },
                     selected = currentPage == "Settings",
                     onClick = {
                         currentPage = "Settings"
-                        scope.launch { drawerState.close() }
+                        scope.launch {
+                            drawerState.close()
+                        }
                     },
                     modifier = Modifier.padding(
                         NavigationDrawerItemDefaults.ItemPadding
+                    ),
+                    colors = NavigationDrawerItemDefaults.colors(
+                        unselectedTextColor = Color.DarkGray,
+                        unselectedIconColor = Color.DarkGray,
+                        selectedTextColor = Color(0xFF2E7D32),
+                        selectedIconColor = Color(0xFF2E7D32),
+                        selectedContainerColor = SarathiUserBubble
                     )
                 )
 
+
                 NavigationDrawerItem(
-                    label = { Text("About Sarathi", fontSize = 18.sp) },
-                    icon = { Text("ⓘ", fontSize = 22.sp) },
+                    label = {
+                        Text("About Sarathi", fontSize = 18.sp)
+                    },
+                    icon = {
+                        Text("ⓘ", fontSize = 23.sp)
+                    },
                     selected = currentPage == "About",
                     onClick = {
                         currentPage = "About"
-                        scope.launch { drawerState.close() }
+                        scope.launch {
+                            drawerState.close()
+                        }
                     },
                     modifier = Modifier.padding(
                         NavigationDrawerItemDefaults.ItemPadding
+                    ),
+                    colors = NavigationDrawerItemDefaults.colors(
+                        unselectedTextColor = Color.DarkGray,
+                        unselectedIconColor = Color.DarkGray,
+                        selectedTextColor = Color(0xFF2E7D32),
+                        selectedIconColor = Color(0xFF2E7D32),
+                        selectedContainerColor = SarathiUserBubble
                     )
                 )
 
@@ -617,6 +662,32 @@ fun ChatScreen() {
                         verticalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
 
+                        if (messages.isEmpty()) {
+                            item {
+                                Column(
+                                    modifier = Modifier
+                                        .fillParentMaxSize()
+                                        .padding(24.dp),
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "Welcome to Sarathi!",
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SarathiGreen
+                                    )
+
+                                    Text(
+                                        text = "I'm here to help you. Type or speak to start a conversation.",
+                                        fontSize = 17.sp,
+                                        color = SarathiSecondary,
+                                        modifier = Modifier.padding(top = 12.dp)
+                                    )
+                                }
+                            }
+                        }
+
                         items(
                             items = messages,
                             key = { it.id }
@@ -702,15 +773,26 @@ fun ChatScreen() {
                         )
                     }
                     if (isSending) {
-                        Text(
-                            text = "Sarathi is thinking...",
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp, vertical = 8.dp),
-                            color = SarathiGreen,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                color = SarathiGreen,
+                                strokeWidth = 3.dp
+                            )
+
+                            Text(
+                                text = "Sarathi is thinking...",
+                                color = SarathiGreen,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
 
                     // MESSAGE COMPOSER
@@ -733,7 +815,9 @@ fun ChatScreen() {
                             OutlinedTextField(
                                 value = message,
                                 onValueChange = { message = it },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 72.dp),
                                 placeholder = {
                                     Text(
                                         "Type your message...",
@@ -774,7 +858,14 @@ fun ChatScreen() {
                                     enabled = speechRecognizer != null,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(60.dp),
+                                        .height(68.dp)
+                                        .semantics {
+                                            contentDescription = if (isListening) {
+                                                "Stop listening"
+                                            } else {
+                                                "Start voice input"
+                                            }
+                                        },
                                     shape = RoundedCornerShape(18.dp),
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = if (isListening) {
@@ -792,7 +883,7 @@ fun ChatScreen() {
                                         } else {
                                             "🎙  Tap to speak"
                                         },
-                                        fontSize = 17.sp,
+                                        fontSize = 18.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -803,7 +894,10 @@ fun ChatScreen() {
                                     onClick = { sendMessage() },
                                     enabled = message.isNotBlank() && !isSending,
                                     modifier = Modifier
-                                        .size(60.dp),
+                                        .size(68.dp)
+                                        .semantics {
+                                            contentDescription = "Send message"
+                                        },
                                     shape = RoundedCornerShape(18.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = SarathiGreen,
@@ -814,7 +908,7 @@ fun ChatScreen() {
 
                                     Text(
                                         text = "➤",
-                                        fontSize = 27.sp,
+                                        fontSize = 30.sp,
                                         color = Color.White
                                     )
                                 }
@@ -823,7 +917,7 @@ fun ChatScreen() {
                             Text(
                                 text = "You can speak or type to Sarathi",
                                 modifier = Modifier.fillMaxWidth(),
-                                fontSize = 13.sp,
+                                fontSize = 16.sp,
                                 color = SarathiSecondary
                             )
                         }
@@ -839,11 +933,7 @@ fun ChatScreen() {
                 }
 
                 "Settings" -> {
-
-                    PagePlaceholder(
-                        title = "Settings",
-                        description = "Sarathi settings will be available here. Theme, language and voice preferences can be added here."
-                    )
+                    SettingsScreen()
                 }
 
                 "About" -> {
