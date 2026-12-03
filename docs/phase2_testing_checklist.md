@@ -2,27 +2,27 @@ Sarthi Phase 2 — Testing Checklist
 
 1. Multilingual Testing
 
-- [ ] Test English input and response
-- [ ] Test Hindi input and response
-- [ ] Test Bengali input and response
-- [ ] Verify responses use the selected language
-- [ ] Check whether responses are simple and understandable
+- [x] Test English input and response
+- [x] Test Hindi input and response
+- [x] Test Bengali input and response
+- [x] Verify responses use the selected language
+- [x] Check whether responses are simple and understandable
 
 2. Conversation Context
 
-- [ ] Test a normal conversation
-- [ ] Ask a follow-up question
-- [ ] Verify previous messages are remembered
-- [ ] Verify conversation_id is maintained
-- [ ] Check whether context resets for a new conversation
+- [x] Test a normal conversation
+- [x] Ask a follow-up question
+- [x] Verify previous messages are remembered
+- [x] Verify conversation_id is maintained
+- [x] Check whether context resets for a new conversation
 
 3. AI Response Quality
 
-- [ ] Responses are patient and polite
-- [ ] Responses are elderly-friendly
-- [ ] Instructions are simple and step-by-step
-- [ ] AI asks for clarification when necessary
-- [ ] Repeated questions are handled properly
+- [x] Responses are patient and polite
+- [x] Responses are elderly-friendly
+- [x] Instructions are simple and step-by-step
+- [x] AI asks for clarification when necessary
+- [x] Repeated questions are handled properly
 
 4. Error Handling
 
@@ -42,7 +42,7 @@ Sarthi Phase 2 — Testing Checklist
 
 6. Documentation
 
-- [ ] Update README
+- [x] Update README
 - [ ] Document API contract
 - [ ] Document setup instructions
 - [ ] Prepare testing report
