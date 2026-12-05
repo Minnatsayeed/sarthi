@@ -1,4 +1,5 @@
 
+
 import sqlite3
 from pathlib import Path
 
@@ -26,8 +27,27 @@ def init_db():
             )
         """)
 
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS reminders (
+                reminder_id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                date TEXT NOT NULL,
+                time TEXT NOT NULL,
+                timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'completed')),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS idx_reminders_user_date
+            ON reminders (user_id, date, time)
+        """)
+
         connection.commit()
 
     finally:
         connection.close()
-
