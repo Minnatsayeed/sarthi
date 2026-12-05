@@ -13,6 +13,7 @@ from google.genai import types
 from typing import Literal
 from app.database import init_db, get_db_connection
 from app.response_handler import build_system_instruction
+from app.reminders import router as reminders_router
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("sarthi")
@@ -38,6 +39,7 @@ client = genai.Client(
 
 
 app = FastAPI(title="Sarthi Backend")
+app.include_router(reminders_router)
 @app.on_event("startup")
 def startup():
     init_db()
