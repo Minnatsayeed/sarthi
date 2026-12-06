@@ -16,6 +16,11 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface ChatApi {
+    // Phase 6: Understand call and SMS actions
+    @POST("actions/understand")
+    suspend fun understandAction(
+        @Body request: ActionUnderstandRequest
+    ): Response<ActionUnderstandResponse>
 
     // Chat API
     @POST("chat")

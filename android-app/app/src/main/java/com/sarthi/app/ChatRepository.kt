@@ -43,12 +43,9 @@ class ChatRepository {
         val imageMediaType = "image/jpeg".toMediaType()
 
         val userIdBody = userId.toRequestBody(textMediaType)
-
         val conversationIdBody =
             conversationId.toRequestBody(textMediaType)
-
         val messageBody = message?.toRequestBody(textMediaType)
-
         val imageRequestBody =
             imageBytes.toRequestBody(imageMediaType)
 
@@ -102,6 +99,31 @@ class ChatRepository {
         if (response.isSuccessful) {
             return response.body()
                 ?: throw Exception("Empty update preferences response")
+        } else {
+            throw HttpException(response)
+        }
+    }
+
+    // Phase 6: Understand call and SMS actions
+    suspend fun understandAction(
+        userId: String,
+        conversationId: String?,
+        message: String,
+        preferredLanguage: String = "English"
+    ): ActionUnderstandResponse {
+
+        val request = ActionUnderstandRequest(
+            user_id = userId,
+            conversation_id = conversationId,
+            message = message,
+            preferred_language = preferredLanguage
+        )
+
+        val response = RetrofitClient.api.understandAction(request)
+
+        if (response.isSuccessful) {
+            return response.body()
+                ?: throw Exception("Empty action understanding response")
         } else {
             throw HttpException(response)
         }
