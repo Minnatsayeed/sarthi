@@ -179,3 +179,30 @@ Phase 3 testing completed.
 ### Known Limitations
 - Screen understanding may be inaccurate for complex or unexpected UI layouts.
 - Guidance accuracy may vary depending on screen content and language.
+
+
+
+
+## Phase 6 – Smart Calls & Messaging
+
+### Features
+- AI-powered call and message intent detection
+- Recipient and message-content extraction
+- English, Hindi and Bengali language support
+- Contact selection and ambiguity handling
+- Clarification workflow for incomplete requests
+- Confirmation UI before executing calls or sending messages
+- Call and SMS execution through Android
+- Action handling and backend validation
+
+### Safety
+- Calls and messages require explicit user confirmation.
+- Users can review the recipient and message before approval.
+- Actions can be cancelled before execution.
+
+### Testing
+- Phase 6 testing completed
+- API and endpoint functionality tested
+- Multilingual and ambiguous recipient scenarios tested
+- Confirmation, cancellation and failure handling tested
+- End-to-end integration tested
