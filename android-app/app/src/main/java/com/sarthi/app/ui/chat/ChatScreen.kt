@@ -220,9 +220,16 @@ fun ChatScreen(
 
                     isListening = false
 
-                    val spokenText = results?.getStringArrayList(
+                    val candidates = results?.getStringArrayList(
                         SpeechRecognizer.RESULTS_RECOGNITION
-                    )?.firstOrNull()
+                    )
+
+                    val spokenText = candidates?.firstOrNull { candidate ->
+                        candidate.any {
+                            it in '\u0980'..'\u09FF' || // Bengali
+                                    it in '\u0900'..'\u097F'    // Hindi / Devanagari
+                        }
+                    } ?: candidates?.firstOrNull()
 
                     if (!spokenText.isNullOrBlank()) {
                         message = spokenText
@@ -258,6 +265,7 @@ fun ChatScreen(
 
     // START VOICE INPUT
 
+
     fun startListening() {
 
         if (speechRecognizer == null) {
@@ -279,14 +287,31 @@ fun ChatScreen(
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
 
+            // Allow automatic detection and switching between
+            // Bengali, Hindi and English.
             putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE,
-                Locale.getDefault().toLanguageTag()
+                "android.speech.extra.ENABLE_LANGUAGE_DETECTION",
+                true
+            )
+
+            putExtra(
+                "android.speech.extra.ENABLE_LANGUAGE_SWITCH",
+                "balanced"
+            )
+
+            putStringArrayListExtra(
+                "android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES",
+                arrayListOf("bn-IN", "hi-IN", "en-IN")
             )
 
             putExtra(
                 RecognizerIntent.EXTRA_PARTIAL_RESULTS,
                 true
+            )
+
+            putExtra(
+                RecognizerIntent.EXTRA_MAX_RESULTS,
+                3
             )
 
             putExtra(
