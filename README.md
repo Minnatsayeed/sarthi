@@ -155,3 +155,27 @@ Phase 3 testing completed.
 - Phase 4 testing completed
 - Reminder functionality and language handling tested
 - Bengali language issue documented for future improvement
+
+
+
+## Phase 5 – Screen-Sharing Guidance
+
+### Features
+- Screen-sharing permission using Android MediaProjection
+- Screen capture and backend image processing
+- Gemini-powered screen understanding
+- Identification of buttons, menus and UI elements
+- Simple step-by-step user guidance
+- Multilingual guidance in English, Hindi and Bengali
+- User-controlled screen-sharing sessions
+
+### Testing
+- Phase 5 testing completed
+- Screen-sharing permissions and capture tested
+- Screen understanding and guidance flow tested
+- Error handling and session termination tested
+- Testing report and checklist maintained
+
+### Known Limitations
+- Screen understanding may be inaccurate for complex or unexpected UI layouts.
+- Guidance accuracy may vary depending on screen content and language.
