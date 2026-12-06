@@ -56,7 +56,7 @@ def startup():
 
 # Temporary conversation storage
 conversations = {}
-
+conversation_owners = {}
 
 SYSTEM_INSTRUCTION = """
 You are Sarthi, a friendly and patient AI smartphone companion.
@@ -362,11 +362,16 @@ async def screen_share_analyze(
             status_code=400,
             detail="User ID and conversation ID are required."
         )
-
     if conversation_id not in conversations:
         raise HTTPException(
             status_code=404,
             detail="Conversation not found. Start a chat first."
+        )
+
+    if conversation_owners.get(conversation_id) != user_id:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to access this conversation."
         )
 
     image_bytes = await image.read(MAX_IMAGE_SIZE + 1)
@@ -541,17 +546,34 @@ async def screen_share_analyze(
 @app.post("/chat")
 def chat(request: ChatRequest):
 
-    # Create a new conversation if necessary
+    # Validate user identity
+    user_id = (request.user_id or "").strip()
+
+    if not user_id:
+        raise HTTPException(
+            status_code=400,
+            detail="User ID is required."
+        )
+
+    # Create a new conversation or verify ownership
     if (
         request.conversation_id is None
         or request.conversation_id not in conversations
     ):
         conversation_id = str(uuid4())
         conversations[conversation_id] = []
+        conversation_owners[conversation_id] = user_id
+
     else:
         conversation_id = request.conversation_id
 
-    # Prepare previous conversation messages
+        if conversation_owners.get(conversation_id) != user_id:
+            raise HTTPException(
+                status_code=403,
+                detail="You are not authorized to access this conversation."
+            )
+
+    # Build conversation history
     history = []
 
     for turn in conversations[conversation_id][-10:]:
@@ -590,7 +612,7 @@ def chat(request: ChatRequest):
             contents=history,
             config=types.GenerateContentConfig(
                 system_instruction=build_system_instruction(
-                    get_user_preferences(request.user_id)
+                    get_user_preferences(user_id)
                 ),
                 max_output_tokens=500
             )

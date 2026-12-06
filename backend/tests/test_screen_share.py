@@ -1,3 +1,4 @@
+
 import io
 import json
 import unittest
@@ -13,7 +14,12 @@ from app import main
 class TestScreenShare(unittest.TestCase):
 
     def setUp(self):
+        main.init_db()
         self.client = TestClient(main.app)
+
+        # Keep tests isolated from previous test data
+        main.conversations.pop("test-conversation", None)
+        main.conversation_owners.pop("test-conversation", None)
 
     def test_intent_endpoint_returns_valid_action(self):
         mock_response = SimpleNamespace(
@@ -71,6 +77,7 @@ class TestScreenShare(unittest.TestCase):
 
     def test_analyze_rejects_invalid_image(self):
         main.conversations["test-conversation"] = []
+        main.conversation_owners["test-conversation"] = "test-user"
 
         response = self.client.post(
             "/screen-share/analyze",
@@ -87,6 +94,7 @@ class TestScreenShare(unittest.TestCase):
 
     def test_analyze_rejects_oversized_image(self):
         main.conversations["test-conversation"] = []
+        main.conversation_owners["test-conversation"] = "test-user"
 
         response = self.client.post(
             "/screen-share/analyze",
@@ -107,6 +115,7 @@ class TestScreenShare(unittest.TestCase):
 
     def test_analyze_returns_ai_response(self):
         main.conversations["test-conversation"] = []
+        main.conversation_owners["test-conversation"] = "test-user"
 
         mock_response = SimpleNamespace(
             text=json.dumps({
@@ -143,8 +152,10 @@ class TestScreenShare(unittest.TestCase):
             len(main.conversations["test-conversation"]),
             1
         )
+
     def test_analyze_handles_gemini_failure(self):
         main.conversations["test-conversation"] = []
+        main.conversation_owners["test-conversation"] = "test-user"
 
         with patch.object(
             main.client.models,
