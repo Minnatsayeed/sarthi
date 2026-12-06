@@ -365,30 +365,10 @@ def save_preferences(user_id: str, preferences: PreferencesRequest):
     finally:
         connection.close()
 
-
-# Retrieve saved user preferences
+# Retrieve saved user preferences or defaults for new users
 @app.get("/users/{user_id}/preferences")
 def get_preferences(user_id: str):
-
-    connection = get_db_connection()
-
-    try:
-        result = connection.execute(
-            "SELECT * FROM user_preferences WHERE user_id = ?",
-            (user_id,)
-        ).fetchone()
-
-        if result is None:
-            raise HTTPException(
-                status_code=404,
-                detail="User preferences not found."
-            )
-
-        return dict(result)
-
-    finally:
-        connection.close()
-
+    return get_user_preferences(user_id)
 
 # Screen-sharing image analysis
 @app.post(
