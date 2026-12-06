@@ -18,6 +18,7 @@ from app.response_handler import (
     build_screen_guidance_instruction,
 )
 from app.reminders import router as reminders_router
+from app.actions import create_actions_router
 
 
 # Configure logging
@@ -56,6 +57,42 @@ def startup():
 
 # Temporary conversation storage
 conversations = {}
+
+def get_action_conversation_context(
+    conversation_id: str | None,
+) -> str | None:
+    """Retrieve recent conversation history for action understanding."""
+
+    if not conversation_id:
+        return None
+
+    history = conversations.get(conversation_id, [])
+
+    if not history:
+        return None
+
+    recent_turns = history[-10:]
+    context_parts = []
+
+    for turn in recent_turns:
+        user_message = turn.get("user")
+        assistant_message = turn.get("assistant")
+
+        if user_message:
+            context_parts.append(f"User: {user_message}")
+
+        if assistant_message:
+            context_parts.append(f"Assistant: {assistant_message}")
+
+    return "\n".join(context_parts) or None
+
+app.include_router(
+    create_actions_router(
+        client=client,
+        model_name=MODEL_NAME,
+        get_context=get_action_conversation_context,
+    )
+)
 
 
 SYSTEM_INSTRUCTION = """
