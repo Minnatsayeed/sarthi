@@ -14,6 +14,7 @@ from app import main
 class TestScreenShare(unittest.TestCase):
 
     def setUp(self):
+        main.init_db()
         self.client = TestClient(main.app)
 
         # Keep tests isolated from previous test data

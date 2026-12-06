@@ -3,6 +3,8 @@ package com.sarthi.app.ui.chat
 
 import com.sarthi.app.ChatRepository
 import com.sarthi.app.getOrCreateUserId
+import com.sarthi.app.ui.settings.SettingsScreen
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,7 +13,8 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
-import com.sarthi.app.ui.settings.SettingsScreen
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +31,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -37,22 +41,29 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.core.content.ContextCompat
+
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.io.IOException
 import retrofit2.HttpException
-import androidx.compose.runtime.remember
-import android.speech.tts.TextToSpeech
 
-// SARATHI COLOUR PALETTE
+// SARATHI LAVENDER COLOUR PALETTE
 
-private val SarathiBackground = Color(0xFFF7F6F0)
-private val SarathiGreen = Color(0xFF496F60)
-private val SarathiUserBubble = Color(0xFFE3EFE8)
-private val SarathiAssistantBubble = Color(0xFFFFFFFF)
-private val SarathiText = Color(0xFF293B34)
-private val SarathiSecondary = Color(0xFF687B72)
-private val SarathiBorder = Color(0xFFE0E7E1)
+private val SarathiBackground = Color(0xFFF3EEFC)
+private val SarathiGreen = Color(0xFF8062B0)
+private val SarathiUserBubble = Color(0xFFE6D8FA)
+private val SarathiAssistantBubble = Color(0xFFFFFAFF)
+private val SarathiText = Color(0xFF30263B)
+private val SarathiSecondary = Color(0xFF82778C)
+private val SarathiBorder = Color(0xFFE5D9F1)
+
+private val SarathiGradient = Brush.horizontalGradient(
+    colors = listOf(
+        Color(0xFFB78BEA),
+        Color(0xFF9669D2),
+        Color(0xFF7043AD)
+    )
+)
 
 data class ChatMessage(
     val id: Long,
@@ -61,12 +72,18 @@ data class ChatMessage(
 )
 
 @Composable
-fun ChatScreen() {
+fun ChatScreen(
+    onHomeClick: () -> Unit = {},
+    initialMessage: String? = null,
+    onInitialMessageHandled: () -> Unit = {}
+) {
 
     val context = LocalContext.current
+
     var textToSpeech by remember {
         mutableStateOf<TextToSpeech?>(null)
     }
+
     DisposableEffect(context) {
         val tts = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -82,15 +99,19 @@ fun ChatScreen() {
             textToSpeech = null
         }
     }
+
     val userId: String = getOrCreateUserId(context)
     val scope = rememberCoroutineScope()
 
     var message by remember { mutableStateOf("") }
     var nextId by remember { mutableStateOf(1L) }
+
     val chatRepository = remember { ChatRepository() }
+
     var speechSpeed by remember {
         mutableStateOf("normal")
     }
+
     LaunchedEffect(userId) {
         try {
             val preferences = chatRepository.getUserPreferences(userId)
@@ -100,15 +121,29 @@ fun ChatScreen() {
         }
     }
 
-    var conversationId by remember {
-        mutableStateOf<String?>(null)
+    val screenSharePrefs = remember {
+        context.getSharedPreferences("sarathi_prefs", android.content.Context.MODE_PRIVATE)
     }
 
+    var conversationId by remember {
+        mutableStateOf(
+            screenSharePrefs.getString("conversation_id", null)
+        )
+    }
     var isSending by remember {
         mutableStateOf(false)
     }
-    var isListening by remember { mutableStateOf(false) }
-    var voiceStatus by remember { mutableStateOf("") }
+
+    var isListening by remember {
+        mutableStateOf(false)
+    }
+    var isSpeaking by remember {
+        mutableStateOf(false)
+    }
+
+    var voiceStatus by remember {
+        mutableStateOf("")
+    }
 
     var currentPage by remember {
         mutableStateOf("Chat")
@@ -300,11 +335,37 @@ fun ChatScreen() {
         }
     }
 
-
-// SEND MESSAGE TO BACKEND
+    // TEXT TO SPEECH
 
     fun speakText(text: String) {
 
+        // Stop microphone before Sarathi starts speaking
+        speechRecognizer?.cancel()
+        isListening = false
+        isSpeaking = true
+        voiceStatus = "Sarathi is speaking..."
+
+        // Handle TTS speaking and completion states
+        textToSpeech?.setOnUtteranceProgressListener(
+            object : UtteranceProgressListener() {
+
+                override fun onStart(utteranceId: String?) {
+                    isSpeaking = true
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    isSpeaking = false
+                    voiceStatus = "Tap the microphone to speak again."
+                }
+
+                override fun onError(utteranceId: String?) {
+                    isSpeaking = false
+                    voiceStatus = "Tap the microphone to continue."
+                }
+            }
+        )
+
+        // Set speech speed according to user preference
         val speechRate = when (speechSpeed.lowercase()) {
             "slow" -> 0.75f
             "normal" -> 1.0f
@@ -314,6 +375,7 @@ fun ChatScreen() {
 
         textToSpeech?.setSpeechRate(speechRate)
 
+        // Speak Sarathi's reply
         textToSpeech?.speak(
             text,
             TextToSpeech.QUEUE_FLUSH,
@@ -321,16 +383,16 @@ fun ChatScreen() {
             "SARATHI_REPLY"
         )
     }
+    // SEND MESSAGE TO BACKEND
 
-    fun sendMessage() {
+    fun sendMessage(prefilledMessage: String? = null) {
 
-        val userMessage = message.trim()
+        val userMessage = (prefilledMessage ?: message).trim()
 
         if (userMessage.isBlank() || isSending) {
             return
         }
 
-        // Show user's message immediately
         messages = messages + ChatMessage(
             id = nextId,
             text = userMessage,
@@ -342,33 +404,40 @@ fun ChatScreen() {
         voiceStatus = ""
         isSending = true
 
-        // Call backend API
         scope.launch {
 
             try {
-                Log.d("ConversationTest", "Sending chat request | Conversation ID: $conversationId")
+                Log.d(
+                    "ConversationTest",
+                    "Sending chat request | Conversation ID: $conversationId"
+                )
+
                 val response = chatRepository.sendMessage(
                     userId = userId,
                     message = userMessage,
                     conversationId = conversationId
                 )
 
-                // Save conversation ID
                 Log.d("ConversationTest", "API Response: ${response.reply}")
+
                 conversationId = response.conversation_id
 
-                // Show Sarathi's reply
+                screenSharePrefs.edit()
+                    .putString("conversation_id", response.conversation_id)
+                    .apply()
+
                 messages = messages + ChatMessage(
                     id = nextId,
                     text = response.reply,
                     isUser = false
                 )
+
                 speakText(response.reply)
 
                 nextId++
 
-
             } catch (e: IOException) {
+
                 Log.e("SarathiAPI", "Network error", e)
 
                 messages = messages + ChatMessage(
@@ -376,11 +445,16 @@ fun ChatScreen() {
                     text = "Unable to connect to the server. Please check your internet connection and try again.",
                     isUser = false
                 )
+
                 nextId++
 
             } catch (e: HttpException) {
+
                 Log.e("SarathiAPI", "HTTP error: ${e.code()}", e)
-                Log.e("SarathiAPI", "Request URL: ${e.response()?.raw()?.request?.url}")
+                Log.e(
+                    "SarathiAPI",
+                    "Request URL: ${e.response()?.raw()?.request?.url}"
+                )
 
                 val errorMessage = when (e.code()) {
                     400 -> "Invalid request. Please try again."
@@ -396,9 +470,11 @@ fun ChatScreen() {
                     text = errorMessage,
                     isUser = false
                 )
+
                 nextId++
 
             } catch (e: Exception) {
+
                 Log.e("SarathiAPI", "Unexpected error", e)
 
                 messages = messages + ChatMessage(
@@ -406,16 +482,22 @@ fun ChatScreen() {
                     text = "Something went wrong. Please check your internet connection and try again.",
                     isUser = false
                 )
+
                 nextId++
             }
-
 
             isSending = false
         }
     }
 
+    // RECEIVE INITIAL MESSAGE FROM HOME
 
-
+    LaunchedEffect(initialMessage) {
+        if (!initialMessage.isNullOrBlank()) {
+            sendMessage(initialMessage)
+            onInitialMessageHandled()
+        }
+    }
 
     // NEW CHAT
 
@@ -427,6 +509,10 @@ fun ChatScreen() {
         isListening = false
         isSending = false
         conversationId = null
+
+        screenSharePrefs.edit()
+            .remove("conversation_id")
+            .apply()
 
         speechRecognizer?.cancel()
         currentPage = "Chat"
@@ -513,10 +599,10 @@ fun ChatScreen() {
                         NavigationDrawerItemDefaults.ItemPadding
                     ),
                     colors = NavigationDrawerItemDefaults.colors(
-                        unselectedTextColor = Color.DarkGray,
-                        unselectedIconColor = Color.DarkGray,
-                        selectedTextColor = Color(0xFF2E7D32),
-                        selectedIconColor = Color(0xFF2E7D32)
+                        unselectedTextColor = SarathiText,
+                        unselectedIconColor = SarathiText,
+                        selectedTextColor = SarathiGreen,
+                        selectedIconColor = SarathiGreen
                     )
                 )
 
@@ -532,10 +618,10 @@ fun ChatScreen() {
                         NavigationDrawerItemDefaults.ItemPadding
                     ),
                     colors = NavigationDrawerItemDefaults.colors(
-                        unselectedTextColor = Color.DarkGray,
-                        unselectedIconColor = Color.DarkGray,
-                        selectedTextColor = Color(0xFF2E7D32),
-                        selectedIconColor = Color(0xFF2E7D32),
+                        unselectedTextColor = SarathiText,
+                        unselectedIconColor = SarathiText,
+                        selectedTextColor = SarathiGreen,
+                        selectedIconColor = SarathiGreen,
                         selectedContainerColor = SarathiUserBubble
                     )
                 )
@@ -552,10 +638,10 @@ fun ChatScreen() {
                         NavigationDrawerItemDefaults.ItemPadding
                     ),
                     colors = NavigationDrawerItemDefaults.colors(
-                        unselectedTextColor = Color.DarkGray,
-                        unselectedIconColor = Color.DarkGray,
-                        selectedTextColor = Color(0xFF2E7D32),
-                        selectedIconColor = Color(0xFF2E7D32),
+                        unselectedTextColor = SarathiText,
+                        unselectedIconColor = SarathiText,
+                        selectedTextColor = SarathiGreen,
+                        selectedIconColor = SarathiGreen,
                         selectedContainerColor = SarathiUserBubble
                     )
                 )
@@ -570,22 +656,19 @@ fun ChatScreen() {
                     selected = currentPage == "Settings",
                     onClick = {
                         currentPage = "Settings"
-                        scope.launch {
-                            drawerState.close()
-                        }
+                        scope.launch { drawerState.close() }
                     },
                     modifier = Modifier.padding(
                         NavigationDrawerItemDefaults.ItemPadding
                     ),
                     colors = NavigationDrawerItemDefaults.colors(
-                        unselectedTextColor = Color.DarkGray,
-                        unselectedIconColor = Color.DarkGray,
-                        selectedTextColor = Color(0xFF2E7D32),
-                        selectedIconColor = Color(0xFF2E7D32),
+                        unselectedTextColor = SarathiText,
+                        unselectedIconColor = SarathiText,
+                        selectedTextColor = SarathiGreen,
+                        selectedIconColor = SarathiGreen,
                         selectedContainerColor = SarathiUserBubble
                     )
                 )
-
 
                 NavigationDrawerItem(
                     label = {
@@ -597,18 +680,16 @@ fun ChatScreen() {
                     selected = currentPage == "About",
                     onClick = {
                         currentPage = "About"
-                        scope.launch {
-                            drawerState.close()
-                        }
+                        scope.launch { drawerState.close() }
                     },
                     modifier = Modifier.padding(
                         NavigationDrawerItemDefaults.ItemPadding
                     ),
                     colors = NavigationDrawerItemDefaults.colors(
-                        unselectedTextColor = Color.DarkGray,
-                        unselectedIconColor = Color.DarkGray,
-                        selectedTextColor = Color(0xFF2E7D32),
-                        selectedIconColor = Color(0xFF2E7D32),
+                        unselectedTextColor = SarathiText,
+                        unselectedIconColor = SarathiText,
+                        selectedTextColor = SarathiGreen,
+                        selectedIconColor = SarathiGreen,
                         selectedContainerColor = SarathiUserBubble
                     )
                 )
@@ -644,7 +725,7 @@ fun ChatScreen() {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(SarathiGreen)
+                    .background(SarathiGradient)
                     .padding(horizontal = 12.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -676,6 +757,17 @@ fun ChatScreen() {
                         text = "Your personal AI companion",
                         fontSize = 14.sp,
                         color = Color.White.copy(alpha = 0.9f)
+                    )
+                }
+
+                IconButton(
+                    onClick = onHomeClick,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Text(
+                        text = "⌂",
+                        fontSize = 30.sp,
+                        color = Color.White
                     )
                 }
 
@@ -787,7 +879,7 @@ fun ChatScreen() {
                                         } else {
                                             SarathiAssistantBubble
                                         },
-                                        shadowElevation = 1.dp,
+                                        shadowElevation = 2.dp,
                                         border = if (chat.isUser) null else
                                             androidx.compose.foundation.BorderStroke(
                                                 1.dp,
@@ -825,6 +917,9 @@ fun ChatScreen() {
                             fontWeight = FontWeight.Medium
                         )
                     }
+
+                    // LOADING INDICATOR
+
                     if (isSending) {
                         Row(
                             modifier = Modifier
@@ -851,8 +946,12 @@ fun ChatScreen() {
                     // MESSAGE COMPOSER
 
                     Surface(
-                        color = Color.White,
-                        shadowElevation = 5.dp
+                        color = Color(0xFFFFFAFF),
+                        shadowElevation = 5.dp,
+                        shape = RoundedCornerShape(
+                            topStart = 26.dp,
+                            topEnd = 26.dp
+                        )
                     ) {
 
                         Column(
@@ -888,7 +987,8 @@ fun ChatScreen() {
                                     focusedBorderColor = SarathiGreen,
                                     unfocusedBorderColor = SarathiBorder,
                                     focusedTextColor = SarathiText,
-                                    unfocusedTextColor = SarathiText
+                                    unfocusedTextColor = SarathiText,
+                                    cursorColor = SarathiGreen
                                 ),
                                 keyboardOptions = KeyboardOptions(
                                     imeAction = ImeAction.Send
@@ -908,7 +1008,7 @@ fun ChatScreen() {
 
                                 FilledTonalButton(
                                     onClick = { requestMicrophone() },
-                                    enabled = speechRecognizer != null,
+                                    enabled = speechRecognizer != null && !isSpeaking,
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(68.dp)
@@ -954,7 +1054,7 @@ fun ChatScreen() {
                                     shape = RoundedCornerShape(18.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = SarathiGreen,
-                                        disabledContainerColor = Color(0xFFB8C8BF)
+                                        disabledContainerColor = Color(0xFFCBBBDD)
                                     ),
                                     contentPadding = PaddingValues(0.dp)
                                 ) {

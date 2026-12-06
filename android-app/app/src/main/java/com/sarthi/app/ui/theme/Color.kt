@@ -1,23 +1,29 @@
+
 package com.sarthi.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Warm Sage palette
-val Purple80 = Color(0xFFA8B9A1)
-val PurpleGrey80 = Color(0xFFD7D2C4)
-val Pink80 = Color(0xFFD9C6B4)
+// Light pastel lavender palette
+val Purple80 = Color(0xFFE9DDFB)
+val PurpleGrey80 = Color(0xFFEAE5F3)
+val Pink80 = Color(0xFFF9E3EE)
 
-val Purple40 = Color(0xFF526B55)
-val PurpleGrey40 = Color(0xFF6D786B)
-val Pink40 = Color(0xFF8B7567)
+val Purple40 = Color(0xFF9B7BD0)
+val PurpleGrey40 = Color(0xFF827494)
+val Pink40 = Color(0xFFC985A8)
 
 // Sarathi brand colours
-val SageBackground = Color(0xFFF5F2E9)
-val SageSurface = Color(0xFFFFFEFA)
-val SagePrimary = Color(0xFF526B55)
-val SageSecondary = Color(0xFF879B83)
-val SageForest = Color(0xFF344638)
-val SageText = Color(0xFF292F2A)
-val SageMuted = Color(0xFF777F75)
-val SageBorder = Color(0xFFE5E1D6)
-val SageUserBubble = Color(0xFFE5EBDD)
+val SageBackground = Color(0xFFFFFAFC)
+val SageSurface = Color(0xFFFFFFFF)
+val SagePrimary = Color(0xFFB69AE5)
+val SageSecondary = Color(0xFFB9DED0)
+val SageForest = Color(0xFF55416F)
+val SageText = Color(0xFF30263B)
+val SageMuted = Color(0xFF82778C)
+val SageBorder = Color(0xFFEDE3F3)
+val SageUserBubble = Color(0xFFEDE3FA)
+
+// Additional pastel accents
+val SarathiMint = Color(0xFFDDEFE6)
+val SarathiBlush = Color(0xFFFBE3EC)
+val SarathiLavender = Color(0xFFF0E8FC)
