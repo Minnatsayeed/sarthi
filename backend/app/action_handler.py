@@ -348,7 +348,12 @@ LANGUAGE RULES:
 3. Preserve the language and wording of the actual message content.
 4. Do not translate, rewrite, summarize or invent the user's message.
 5. Do not mix languages unnecessarily.
-
+6. Preserve proper names exactly as extracted, including their original
+   spelling and script. Never transliterate a recipient's name into
+   another script just to generate a confirmation message.
+7. Use natural grammar when including names in confirmation messages.
+   For example, use "রাহুলকে" in Bengali rather than "rahul-কে",
+   and "राहुल को" in Hindi rather than changing the name's script.
 CONTEXT RULES:
 1. The current user message has priority.
 2. Use previous conversation context only to understand genuine follow-ups,
@@ -447,6 +452,24 @@ clarification_question, confirmation_message, requires_confirmation.
 Remember: action_id is NOT part of your response schema.
 """
 
+def _build_bengali_confirmation_message(
+    intent: ActionIntent,
+    recipient: str,
+    message_content: str | None,
+) -> str:
+    """Build a Bengali confirmation using the extracted recipient."""
+
+    if intent == "MAKE_CALL":
+        return f"আপনি কি {recipient}কে ফোন করতে চান?"
+
+    if intent == "SEND_MESSAGE" and message_content is not None:
+        return (
+            f"আপনি কি {recipient}কে এই বার্তাটি পাঠাতে চান: "
+            f"“{message_content}”?"
+        )
+
+    raise ValueError("Unable to build Bengali confirmation message.")
+
 
 def understand_action(
     client: genai.Client,
@@ -499,7 +522,22 @@ def understand_action(
         else None
     )
 
+    response_data = extraction.model_dump()
+
+    # Build a consistent Bengali confirmation message.
+    if (
+        extraction.status == "READY_FOR_CONFIRMATION"
+        and preferred_language == "Bengali"
+    ):
+        response_data["confirmation_message"] = (
+            _build_bengali_confirmation_message(
+                intent=extraction.intent,
+                recipient=extraction.recipient,
+                message_content=extraction.message_content,
+            )
+        )
+
     return ActionUnderstandResponse(
         action_id=action_id,
-        **extraction.model_dump(),
+        **response_data,
     )
