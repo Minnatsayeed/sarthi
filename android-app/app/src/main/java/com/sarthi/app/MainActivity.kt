@@ -93,11 +93,6 @@ class MainActivity : ComponentActivity() {
                     mutableIntStateOf(-1)
                 }
 
-                // Preserves the session ID while contacts permission retry runs.
-                var retryContactsSessionId by remember {
-                    mutableIntStateOf(-1)
-                }
-
                 var callPermissionSessionId by remember {
                     mutableIntStateOf(-1)
                 }
@@ -120,7 +115,6 @@ class MainActivity : ComponentActivity() {
                     voiceSessionId++
 
                     contactsPermissionSessionId = -1
-                    retryContactsSessionId = -1
                     callPermissionSessionId = -1
                     smsPermissionSessionId = -1
                     resumeConfirmedActionSessionId = -1
@@ -330,6 +324,34 @@ class MainActivity : ComponentActivity() {
                             ).show()
                         }
                     }
+                val microphonePermissionLauncher =
+                    rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.RequestPermission()
+                    ) { isGranted ->
+
+                        if (isGranted) {
+                            val captureIntent =
+                                if (
+                                    Build.VERSION.SDK_INT >=
+                                    Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                                ) {
+                                    mediaProjectionManager.createScreenCaptureIntent(
+                                        MediaProjectionConfig.createConfigForDefaultDisplay()
+                                    )
+                                } else {
+                                    mediaProjectionManager.createScreenCaptureIntent()
+                                }
+
+                            screenCaptureLauncher.launch(captureIntent)
+
+                        } else {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Microphone permission is required for live voice assistance.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
 
                 var showGetStarted by remember {
                     mutableStateOf(
@@ -390,7 +412,6 @@ class MainActivity : ComponentActivity() {
                     pendingSpokenRequest = null
                     confirmedActionId = null
                     retryContactsRequest = false
-                    retryContactsSessionId = -1
                     resumeConfirmedAction = false
                     resumeConfirmedActionSessionId = -1
                 }
@@ -414,7 +435,6 @@ class MainActivity : ComponentActivity() {
                             voiceResponse =
                                 "Contacts permission granted. Let me continue your request."
 
-                            retryContactsSessionId = requestSession
                             retryContactsRequest = true
 
                         } else {
@@ -809,15 +829,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Retry the original request after contacts permission is granted.
                 LaunchedEffect(retryContactsRequest) {
 
                     if (retryContactsRequest) {
                         retryContactsRequest = false
 
-                        val sessionId = retryContactsSessionId
-                        retryContactsSessionId = -1
-
+                        val sessionId = contactsPermissionSessionId
                         val originalRequest = pendingSpokenRequest
                         pendingSpokenRequest = null
 
@@ -952,24 +969,30 @@ class MainActivity : ComponentActivity() {
 
                             onScreenShareClick = {
 
-                                val captureIntent =
-                                    if (
-                                        Build.VERSION.SDK_INT >=
-                                        Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-                                    ) {
-                                        mediaProjectionManager
-                                            .createScreenCaptureIntent(
-                                                MediaProjectionConfig
-                                                    .createConfigForDefaultDisplay()
+                                if (
+                                    ContextCompat.checkSelfPermission(
+                                        this@MainActivity,
+                                        Manifest.permission.RECORD_AUDIO
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    microphonePermissionLauncher.launch(
+                                        Manifest.permission.RECORD_AUDIO
+                                    )
+                                } else {
+                                    val captureIntent =
+                                        if (
+                                            Build.VERSION.SDK_INT >=
+                                            Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                                        ) {
+                                            mediaProjectionManager.createScreenCaptureIntent(
+                                                MediaProjectionConfig.createConfigForDefaultDisplay()
                                             )
-                                    } else {
-                                        mediaProjectionManager
-                                            .createScreenCaptureIntent()
-                                    }
+                                        } else {
+                                            mediaProjectionManager.createScreenCaptureIntent()
+                                        }
 
-                                screenCaptureLauncher.launch(
-                                    captureIntent
-                                )
+                                    screenCaptureLauncher.launch(captureIntent)
+                                }
                             },
 
                             onRemindersClick = {

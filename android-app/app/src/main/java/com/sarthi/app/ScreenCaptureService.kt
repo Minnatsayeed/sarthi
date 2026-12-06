@@ -21,33 +21,24 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
-import android.util.DisplayMetrics
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.util.Log
-import java.io.ByteArrayOutputStream
-import java.util.concurrent.atomic.AtomicBoolean
+import android.view.WindowManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
-class ScreenCaptureService : Service() {
-
-    private var mediaProjection: MediaProjection? = null
-    private var virtualDisplay: VirtualDisplay? = null
-    private var imageReader: ImageReader? = null
-    private var frameThread: HandlerThread? = null
-    private var frameHandler: Handler? = null
-    private var projectionCallback: MediaProjection.Callback? = null
-
-    private var lastFrameProcessedAt = 0L
-    private var isStopping = false
-
-    private val uploadScope =
-        CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    private val isAnalysisInProgress = AtomicBoolean(false)
+class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
 
     companion object {
         const val EXTRA_RESULT_CODE = "result_code"
@@ -56,30 +47,55 @@ class ScreenCaptureService : Service() {
         const val ACTION_STOP =
             "com.sarthi.app.STOP_SCREEN_SHARING"
 
-        private const val SCREEN_STATUS_ACTION =
-            "com.sarthi.app.SCREEN_SHARING_STATUS"
-
-        private const val SCREEN_STATUS_EXTRA =
-            "screen_sharing_status"
-
-        const val SCREEN_ANALYSIS_ACTION =
-            "com.sarthi.app.SCREEN_ANALYSIS_RESULT"
-
-        const val SCREEN_ANALYSIS_REPLY_EXTRA =
-            "screen_analysis_reply"
-
-        private const val CHANNEL_ID =
-            "sarathi_screen_capture"
-
+        private const val CHANNEL_ID = "sarathi_screen_capture"
         private const val NOTIFICATION_ID = 1001
 
-        private const val JPEG_QUALITY = 80
-        private const val MAX_FRAME_WIDTH = 720
-        private const val FRAME_INTERVAL_MS = 2000L
+        private const val TAG = "SarathiLiveScreen"
 
-        private const val SCREEN_ANALYSIS_MESSAGE =
-            "Please guide me through what is shown on my screen. " +
-                    "Give me one simple step at a time."
+        private const val MAX_FRAME_WIDTH = 720
+        private const val JPEG_QUALITY = 80
+    }
+
+    private var mediaProjection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
+
+    private var frameThread: HandlerThread? = null
+    private var frameHandler: Handler? = null
+
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var textToSpeech: TextToSpeech? = null
+
+    private var ttsReady = false
+    private var recognizerReady = false
+    private var isStopping = false
+    private var isSpeaking = false
+    private var isProcessing = false
+
+    private var latestFrame: ByteArray? = null
+
+    private var preferredLanguage = "English"
+
+    private val uploadScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val analysisInProgress = AtomicBoolean(false)
+
+    private val mainHandler = Handler(android.os.Looper.getMainLooper())
+
+    private val projectionCallback =
+        object : MediaProjection.Callback() {
+            override fun onStop() {
+                stopSession("stopped")
+            }
+        }
+
+    override fun onCreate() {
+        super.onCreate()
+
+        textToSpeech = TextToSpeech(this, this)
+
+        createNotificationChannel()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -91,120 +107,99 @@ class ScreenCaptureService : Service() {
     ): Int {
 
         if (intent?.action == ACTION_STOP) {
-            stopScreenCapture("stopped")
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopSession("stopped")
+            return START_NOT_STICKY
+        }
+
+        val resultCode =
+            intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
+
+        val resultData =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent?.getParcelableExtra(
+                    EXTRA_RESULT_DATA,
+                    Intent::class.java
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                intent?.getParcelableExtra(EXTRA_RESULT_DATA)
+            }
+
+        if (resultData == null || resultCode == 0) {
+            stopSession("error")
             return START_NOT_STICKY
         }
 
         try {
             isStopping = false
 
-            createNotificationChannel()
+            startForegroundSafely()
 
-            val notification = createNotification()
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                )
-            } else {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification
-                )
-            }
-
-            val resultCode =
-                intent?.getIntExtra(EXTRA_RESULT_CODE, 0)
-                    ?: throw IllegalStateException(
-                        "Screen capture permission result is missing"
-                    )
-
-            @Suppress("DEPRECATION")
-            val resultData: Intent? =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(
-                        EXTRA_RESULT_DATA,
-                        Intent::class.java
-                    )
-                } else {
-                    intent.getParcelableExtra(EXTRA_RESULT_DATA)
-                }
-
-            if (resultData == null) {
-                throw IllegalStateException(
-                    "Screen capture permission data is missing"
-                )
-            }
-
-            val projectionManager =
-                getSystemService(
-                    Context.MEDIA_PROJECTION_SERVICE
-                ) as MediaProjectionManager
+            val manager = getSystemService(
+                Context.MEDIA_PROJECTION_SERVICE
+            ) as MediaProjectionManager
 
             mediaProjection =
-                projectionManager.getMediaProjection(
-                    resultCode,
-                    resultData
+                manager.getMediaProjection(resultCode, resultData)
+
+            val projection = mediaProjection
+                ?: throw IllegalStateException(
+                    "Screen capture permission unavailable"
                 )
 
-            if (mediaProjection == null) {
-                throw IllegalStateException(
-                    "Unable to create MediaProjection"
-                )
-            }
-
-            startScreenCapture()
-
-            if (virtualDisplay == null) {
-                throw IllegalStateException(
-                    "Unable to create virtual display"
-                )
-            }
-
-            updateScreenSharingStatus("active")
-
-        } catch (exception: Exception) {
-            Log.e(
-                "ScreenCaptureService",
-                "Screen capture startup failed",
-                exception
+            projection.registerCallback(
+                projectionCallback,
+                mainHandler
             )
 
-            updateScreenSharingStatus("error")
-            stopScreenCapture(null)
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            startScreenCapture(projection)
+            loadLanguageAndStartListening()
+
+            updateStatus("active")
+
+        } catch (e: Exception) {
+            Log.e(TAG, "Unable to start live session", e)
+            stopSession("error")
         }
 
         return START_NOT_STICKY
+    }
+
+    private fun startForegroundSafely() {
+        val notification = createNotification()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Sarathi Screen Sharing",
+                "Sarathi live screen assistance",
                 NotificationManager.IMPORTANCE_LOW
             )
 
             channel.description =
-                "Notification shown while Sarathi is viewing your screen"
+                "Notification shown while Sarathi shares your screen"
 
-            val manager =
-                getSystemService(
-                    NotificationManager::class.java
-                )
+            val manager = getSystemService(
+                NotificationManager::class.java
+            )
 
             manager.createNotificationChannel(channel)
         }
     }
 
     private fun createNotification(): Notification {
-
         val stopIntent = Intent(
             this,
             ScreenCaptureService::class.java
@@ -229,8 +224,10 @@ class ScreenCaptureService : Service() {
             }
 
         return builder
-            .setContentTitle("Sarathi screen sharing")
-            .setContentText("Sarathi is viewing your screen")
+            .setContentTitle("Sarathi live assistance")
+            .setContentText(
+                "Screen sharing and voice listening are active"
+            )
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .addAction(
@@ -241,56 +238,22 @@ class ScreenCaptureService : Service() {
             .build()
     }
 
-    private fun updateScreenSharingStatus(status: String) {
-
-        getSharedPreferences(
-            "sarathi_prefs",
-            Context.MODE_PRIVATE
-        ).edit()
-            .putString("screen_sharing_status", status)
-            .apply()
-
-        val statusIntent = Intent(
-            SCREEN_STATUS_ACTION
-        ).apply {
-            setPackage(packageName)
-            putExtra(SCREEN_STATUS_EXTRA, status)
-        }
-
-        sendBroadcast(statusIntent)
-    }
-
-    private fun startScreenCapture() {
-
-        val metrics = DisplayMetrics()
-
-        @Suppress("DEPRECATION")
-        val windowManager =
-            getSystemService(Context.WINDOW_SERVICE)
-                    as android.view.WindowManager
-
-        @Suppress("DEPRECATION")
-        windowManager.defaultDisplay.getRealMetrics(metrics)
+    private fun startScreenCapture(
+        projection: MediaProjection
+    ) {
+        val metrics = resources.displayMetrics
 
         val screenWidth = metrics.widthPixels
         val screenHeight = metrics.heightPixels
-        val screenDensity = metrics.densityDpi
-
-        if (screenWidth <= 0 || screenHeight <= 0) {
-            throw IllegalStateException(
-                "Invalid screen dimensions"
-            )
-        }
+        val density = metrics.densityDpi
 
         frameThread = HandlerThread(
-            "SarathiScreenCaptureThread"
+            "SarathiScreenFrames"
         ).apply {
             start()
         }
 
-        frameHandler = Handler(
-            frameThread!!.looper
-        )
+        frameHandler = Handler(frameThread!!.looper)
 
         imageReader = ImageReader.newInstance(
             screenWidth,
@@ -301,316 +264,489 @@ class ScreenCaptureService : Service() {
 
         imageReader?.setOnImageAvailableListener(
             { reader ->
-
                 var image: Image? = null
 
                 try {
-                    image = reader.acquireLatestImage()
-                        ?: return@setOnImageAvailableListener
+                    image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
 
-                    val currentTime =
-                        android.os.SystemClock.elapsedRealtime()
+                    val jpeg = convertImageToJpeg(image)
 
-                    if (
-                        currentTime - lastFrameProcessedAt <
-                        FRAME_INTERVAL_MS
-                    ) {
-                        return@setOnImageAvailableListener
+                    if (jpeg != null && !isStopping) {
+                        synchronized(this) {
+                            latestFrame = jpeg
+                        }
                     }
 
-                    lastFrameProcessedAt = currentTime
-
-                    val imageBytes =
-                        convertImageToJpeg(image)
-                            ?: return@setOnImageAvailableListener
-
-                    uploadFrameForAnalysis(imageBytes)
-
-                } catch (exception: Exception) {
-                    Log.e(
-                        "ScreenCaptureService",
-                        "Frame processing failed",
-                        exception
-                    )
+                } catch (e: Exception) {
+                    Log.e(TAG, "Frame processing failed", e)
                 } finally {
                     image?.close()
                 }
-
             },
             frameHandler
         )
 
-        projectionCallback =
-            object : MediaProjection.Callback() {
+        virtualDisplay = projection.createVirtualDisplay(
+            "SarathiLiveScreen",
+            screenWidth,
+            screenHeight,
+            density,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            imageReader?.surface,
+            null,
+            frameHandler
+        )
+    }
 
-                override fun onStop() {
-                    Log.d(
-                        "ScreenCaptureService",
-                        "MediaProjection stopped"
+    private fun convertImageToJpeg(image: Image): ByteArray? {
+        val plane = image.planes[0]
+        val buffer = plane.buffer
+
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+
+        val width = image.width
+        val height = image.height
+
+        val rowPadding =
+            rowStride - pixelStride * width
+
+        val paddedWidth =
+            width + rowPadding / pixelStride
+
+        val bitmap = Bitmap.createBitmap(
+            paddedWidth,
+            height,
+            Bitmap.Config.ARGB_8888
+        )
+
+        bitmap.copyPixelsFromBuffer(buffer)
+
+        val cropped = Bitmap.createBitmap(
+            bitmap,
+            0,
+            0,
+            width,
+            height
+        )
+
+        bitmap.recycle()
+
+        val scaled = if (width > MAX_FRAME_WIDTH) {
+            val newHeight =
+                (height * MAX_FRAME_WIDTH.toFloat() / width).toInt()
+
+            Bitmap.createScaledBitmap(
+                cropped,
+                MAX_FRAME_WIDTH,
+                newHeight,
+                true
+            ).also {
+                cropped.recycle()
+            }
+        } else {
+            cropped
+        }
+
+        val output = ByteArrayOutputStream()
+
+        scaled.compress(
+            Bitmap.CompressFormat.JPEG,
+            JPEG_QUALITY,
+            output
+        )
+
+        scaled.recycle()
+
+        return output.toByteArray()
+    }
+
+    private fun loadLanguageAndStartListening() {
+        uploadScope.launch {
+            try {
+                val userId = getOrCreateUserId(this@ScreenCaptureService)
+
+                val saved = ChatRepository()
+                    .getUserPreferences(userId)
+
+                preferredLanguage =
+                    saved.preferred_language
+
+            } catch (e: Exception) {
+                Log.e(TAG, "Using default speech language", e)
+            }
+
+            mainHandler.post {
+                configureSpeechLanguage()
+                startListening()
+            }
+        }
+    }
+
+    override fun onInit(status: Int) {
+        if (status != TextToSpeech.SUCCESS) {
+            Log.e(TAG, "Text to speech initialization failed")
+            return
+        }
+
+        ttsReady = true
+
+        textToSpeech?.language = languageLocale()
+    }
+
+    private fun languageLocale(): Locale {
+        return when (preferredLanguage.lowercase()) {
+            "hindi" -> Locale.forLanguageTag("hi-IN")
+            "bengali" -> Locale.forLanguageTag("bn-IN")
+            else -> Locale.forLanguageTag("en-IN")
+        }
+    }
+
+    private fun configureSpeechLanguage() {
+        val locale = languageLocale()
+
+        try {
+            speechRecognizer?.destroy()
+            speechRecognizer = null
+
+            if (SpeechRecognizer.isRecognitionAvailable(this)) {
+                speechRecognizer =
+                    SpeechRecognizer.createSpeechRecognizer(this)
+
+                speechRecognizer?.setRecognitionListener(
+                    recognitionListener
+                )
+
+                recognizerReady = true
+            }
+
+            textToSpeech?.language = locale
+
+        } catch (e: Exception) {
+            Log.e(TAG, "Speech setup failed", e)
+        }
+    }
+
+    private val recognitionListener =
+        object : RecognitionListener {
+
+            override fun onReadyForSpeech(params: android.os.Bundle?) {
+                Log.d(TAG, "Listening for a question")
+            }
+
+            override fun onBeginningOfSpeech() {}
+
+            override fun onRmsChanged(rmsdB: Float) {}
+
+            override fun onBufferReceived(buffer: ByteArray?) {}
+
+            override fun onEndOfSpeech() {}
+
+            override fun onError(error: Int) {
+                Log.e(TAG, "Speech recognition error: $error")
+
+                if (!isStopping && !isSpeaking && !isProcessing) {
+                    mainHandler.postDelayed(
+                        { startListening() },
+                        1200
                     )
-
-                    if (!isStopping) {
-                        stopScreenCapture("stopped")
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
-                    }
                 }
             }
 
-        mediaProjection?.registerCallback(
-            projectionCallback!!,
-            frameHandler
-        )
+            override fun onResults(results: android.os.Bundle?) {
+                val spokenText =
+                    results
+                        ?.getStringArrayList(
+                            SpeechRecognizer.RESULTS_RECOGNITION
+                        )
+                        ?.firstOrNull()
+                        ?.trim()
 
-        virtualDisplay =
-            mediaProjection?.createVirtualDisplay(
-                "SarathiScreenCapture",
-                screenWidth,
-                screenHeight,
-                screenDensity,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                imageReader?.surface,
-                null,
-                frameHandler
+                if (!spokenText.isNullOrBlank()) {
+                    handleSpokenQuestion(spokenText)
+                } else {
+                    startListening()
+                }
+            }
+
+            override fun onPartialResults(
+                partialResults: android.os.Bundle?
+            ) {}
+
+            override fun onEvent(
+                eventType: Int,
+                params: android.os.Bundle?
+            ) {}
+        }
+
+    private fun startListening() {
+        if (
+            isStopping ||
+            isSpeaking ||
+            isProcessing ||
+            !recognizerReady ||
+            speechRecognizer == null
+        ) {
+            return
+        }
+
+        try {
+            val intent = Intent(
+                RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+            ).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE,
+                    languageLocale().toLanguageTag()
+                )
+
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,
+                    languageLocale().toLanguageTag()
+                )
+
+                putExtra(
+                    RecognizerIntent.EXTRA_PARTIAL_RESULTS,
+                    false
+                )
+
+                putExtra(
+                    RecognizerIntent.EXTRA_MAX_RESULTS,
+                    1
+                )
+            }
+
+            speechRecognizer?.startListening(intent)
+
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not start listening", e)
+
+            mainHandler.postDelayed(
+                { startListening() },
+                1500
             )
+        }
     }
 
-    private fun uploadFrameForAnalysis(
-        imageBytes: ByteArray
-    ) {
+    private fun handleSpokenQuestion(question: String) {
+        if (isStopping || isProcessing) return
 
-        if (!isAnalysisInProgress.compareAndSet(false, true)) {
+        isProcessing = true
+
+        try {
+            speechRecognizer?.stopListening()
+        } catch (_: Exception) {
+        }
+
+        val frame = synchronized(this) {
+            latestFrame?.copyOf()
+        }
+
+        if (frame == null) {
+            isProcessing = false
+
+            speakResponse(
+                "I cannot see the screen yet. Please wait a moment and try again."
+            )
+            return
+        }
+
+        if (!analysisInProgress.compareAndSet(false, true)) {
+            isProcessing = false
             return
         }
 
         uploadScope.launch {
-
             try {
-                // User ID is stored in sarthi_prefs by UserSession.kt.
-                val userPreferences = getSharedPreferences(
-                    "sarthi_prefs",
-                    Context.MODE_PRIVATE
-                )
+                val userId =
+                    getOrCreateUserId(this@ScreenCaptureService)
 
-                // Conversation ID is stored in sarathi_prefs by ChatScreen.kt.
-                val chatPreferences = getSharedPreferences(
-                    "sarathi_prefs",
-                    Context.MODE_PRIVATE
-                )
-
-                val userId = userPreferences.getString(
-                    "user_id",
-                    null
-                )
-
-                val conversationId = chatPreferences.getString(
-                    "conversation_id",
-                    null
-                )
-
-                if (userId.isNullOrBlank()) {
-                    Log.e(
-                        "ScreenCaptureService",
-                        "User ID is missing. Cannot upload screen frame."
+                val conversationPreferences =
+                    getSharedPreferences(
+                        "sarathi_prefs",
+                        Context.MODE_PRIVATE
                     )
-                    return@launch
-                }
+
+                var conversationId =
+                    conversationPreferences.getString(
+                        "conversation_id",
+                        null
+                    )
 
                 if (conversationId.isNullOrBlank()) {
-                    Log.e(
-                        "ScreenCaptureService",
-                        "Conversation ID is missing. Cannot upload screen frame."
-                    )
-                    return@launch
-                }
+                    conversationId = UUID.randomUUID().toString()
 
-                Log.d(
-                    "ScreenCaptureService",
-                    "Uploading screen frame for analysis..."
-                )
+                    conversationPreferences.edit()
+                        .putString(
+                            "conversation_id",
+                            conversationId
+                        )
+                        .apply()
+                }
 
                 val response = ChatRepository().analyzeScreen(
                     userId = userId,
                     conversationId = conversationId,
-                    imageBytes = imageBytes,
-                    message = SCREEN_ANALYSIS_MESSAGE
+                    imageBytes = frame,
+                    message = question
                 )
 
-                Log.d(
-                    "ScreenCaptureService",
-                    "Screen analysis received successfully."
-                )
-
-                val reply = response.reply
-
-                if (reply.isNotBlank()) {
-                    val replyIntent = Intent(
-                        SCREEN_ANALYSIS_ACTION
-                    ).apply {
-                        setPackage(packageName)
-                        putExtra(
-                            SCREEN_ANALYSIS_REPLY_EXTRA,
-                            reply
-                        )
-                    }
-
-                    sendBroadcast(replyIntent)
+                mainHandler.post {
+                    isProcessing = false
+                    speakResponse(response.reply)
                 }
 
-            } catch (exception: CancellationException) {
-                throw exception
+            } catch (e: CancellationException) {
+                throw e
 
-            } catch (exception: Exception) {
-                Log.e(
-                    "ScreenCaptureService",
-                    "Screen frame upload or analysis failed",
-                    exception
-                )
+            } catch (e: Exception) {
+                Log.e(TAG, "Screen analysis failed", e)
+
+                mainHandler.post {
+                    isProcessing = false
+
+                    speakResponse(
+                        "Sorry, I could not analyze the screen. Please try again."
+                    )
+                }
 
             } finally {
-                isAnalysisInProgress.set(false)
+                analysisInProgress.set(false)
             }
         }
     }
 
-    private fun convertImageToJpeg(
-        image: Image
-    ): ByteArray? {
+    private fun speakResponse(message: String) {
+        if (isStopping) return
 
-        try {
-            val plane = image.planes[0]
-            val buffer = plane.buffer
-
-            val pixelStride = plane.pixelStride
-            val rowStride = plane.rowStride
-
-            val imageWidth = image.width
-            val imageHeight = image.height
-
-            val rowPadding =
-                rowStride - pixelStride * imageWidth
-
-            val bitmapWidth =
-                imageWidth + rowPadding / pixelStride
-
-            val fullBitmap = Bitmap.createBitmap(
-                bitmapWidth,
-                imageHeight,
-                Bitmap.Config.ARGB_8888
+        if (!ttsReady || textToSpeech == null) {
+            isProcessing = false
+            mainHandler.postDelayed(
+                { startListening() },
+                1000
             )
+            return
+        }
 
-            buffer.rewind()
-            fullBitmap.copyPixelsFromBuffer(buffer)
+        isSpeaking = true
 
-            val croppedBitmap = Bitmap.createBitmap(
-                fullBitmap,
-                0,
-                0,
-                imageWidth,
-                imageHeight
-            )
+        textToSpeech?.setOnUtteranceProgressListener(
+            object : android.speech.tts.UtteranceProgressListener() {
 
-            fullBitmap.recycle()
+                override fun onStart(utteranceId: String?) {}
 
-            val finalBitmap =
-                if (imageWidth > MAX_FRAME_WIDTH) {
-
-                    val newHeight =
-                        (imageHeight.toFloat() *
-                                MAX_FRAME_WIDTH /
-                                imageWidth).toInt()
-
-                    Bitmap.createScaledBitmap(
-                        croppedBitmap,
-                        MAX_FRAME_WIDTH,
-                        newHeight,
-                        true
-                    ).also {
-                        croppedBitmap.recycle()
+                override fun onDone(utteranceId: String?) {
+                    mainHandler.post {
+                        isSpeaking = false
+                        isProcessing = false
+                        startListening()
                     }
-
-                } else {
-                    croppedBitmap
                 }
 
-            val outputStream = ByteArrayOutputStream()
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    mainHandler.post {
+                        isSpeaking = false
+                        isProcessing = false
+                        startListening()
+                    }
+                }
+            }
+        )
 
-            finalBitmap.compress(
-                Bitmap.CompressFormat.JPEG,
-                JPEG_QUALITY,
-                outputStream
-            )
-
-            finalBitmap.recycle()
-
-            return outputStream.toByteArray()
-
-        } catch (exception: Exception) {
-            Log.e(
-                "ScreenCaptureService",
-                "JPEG conversion failed",
-                exception
-            )
-            return null
-        }
+        textToSpeech?.speak(
+            message,
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "sarathi_screen_reply"
+        )
     }
 
-    private fun stopScreenCapture(
-        status: String? = "stopped"
-    ) {
+    private fun updateStatus(status: String) {
+        getSharedPreferences(
+            "sarathi_prefs",
+            Context.MODE_PRIVATE
+        ).edit()
+            .putString("screen_sharing_status", status)
+            .apply()
 
+        val intent = Intent(
+            "com.sarthi.app.SCREEN_SHARING_STATUS"
+        ).apply {
+            setPackage(packageName)
+            putExtra("screen_sharing_status", status)
+        }
+
+        sendBroadcast(intent)
+    }
+
+    private fun stopSession(status: String) {
         if (isStopping) return
 
         isStopping = true
 
         try {
-            imageReader?.setOnImageAvailableListener(
-                null,
-                null
-            )
-
-            virtualDisplay?.release()
-            virtualDisplay = null
-
-            imageReader?.close()
-            imageReader = null
-
-            projectionCallback?.let { callback ->
-                mediaProjection?.unregisterCallback(callback)
-            }
-
-            projectionCallback = null
-
-            mediaProjection?.stop()
-            mediaProjection = null
-
-            frameThread?.quitSafely()
-            frameThread = null
-            frameHandler = null
-
-            uploadScope.cancel()
-
-            Log.d(
-                "ScreenCaptureService",
-                "Screen sharing resources released"
-            )
-
-            if (status != null) {
-                updateScreenSharingStatus(status)
-            }
-
-        } catch (exception: Exception) {
-            Log.e(
-                "ScreenCaptureService",
-                "Error while stopping screen capture",
-                exception
-            )
+            speechRecognizer?.stopListening()
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {
         }
+
+        speechRecognizer = null
+        recognizerReady = false
+
+        try {
+            textToSpeech?.stop()
+            textToSpeech?.shutdown()
+        } catch (_: Exception) {
+        }
+
+        textToSpeech = null
+
+        try {
+            imageReader?.setOnImageAvailableListener(null, null)
+            virtualDisplay?.release()
+            imageReader?.close()
+
+            mediaProjection?.unregisterCallback(projectionCallback)
+            mediaProjection?.stop()
+        } catch (e: Exception) {
+            Log.e(TAG, "Capture cleanup error", e)
+        }
+
+        virtualDisplay = null
+        imageReader = null
+        mediaProjection = null
+
+        frameThread?.quitSafely()
+        frameThread = null
+        frameHandler = null
+
+        synchronized(this) {
+            latestFrame = null
+        }
+
+        uploadScope.cancel()
+
+        updateStatus(status)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+
+        stopSelf()
     }
 
     override fun onDestroy() {
         if (!isStopping) {
-            stopScreenCapture("stopped")
+            stopSession("stopped")
         }
 
         super.onDestroy()
