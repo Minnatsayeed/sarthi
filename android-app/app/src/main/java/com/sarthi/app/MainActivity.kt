@@ -25,6 +25,7 @@ import com.sarthi.app.ui.contacts.ContactSelectionScreen
 import com.sarthi.app.ui.home.HomeScreen
 import com.sarthi.app.ui.onboarding.GetStartedScreen
 import com.sarthi.app.ui.reminders.RemindersScreen
+import com.sarthi.app.ui.settings.SettingsScreen
 import com.sarthi.app.ui.theme.SarthiTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -324,6 +325,7 @@ class MainActivity : ComponentActivity() {
                             ).show()
                         }
                     }
+
                 val microphonePermissionLauncher =
                     rememberLauncherForActivityResult(
                         contract = ActivityResultContracts.RequestPermission()
@@ -371,6 +373,11 @@ class MainActivity : ComponentActivity() {
                 }
 
                 var showContacts by remember {
+                    mutableStateOf(false)
+                }
+
+                // NEW: Opens the existing Settings screen from Home.
+                var showSettings by remember {
                     mutableStateOf(false)
                 }
 
@@ -866,19 +873,31 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // Back navigation for all app screens, including Settings.
                 BackHandler(
                     enabled =
-                        showChat || showReminders || showContacts
+                        showChat ||
+                                showReminders ||
+                                showContacts ||
+                                showSettings
                 ) {
-                    if (showChat) {
-                        showChat = false
-                        initialVoiceMessage = null
+                    when {
+                        showChat -> {
+                            showChat = false
+                            initialVoiceMessage = null
+                        }
 
-                    } else if (showReminders) {
-                        showReminders = false
+                        showReminders -> {
+                            showReminders = false
+                        }
 
-                    } else if (showContacts) {
-                        showContacts = false
+                        showContacts -> {
+                            showContacts = false
+                        }
+
+                        showSettings -> {
+                            showSettings = false
+                        }
                     }
                 }
 
@@ -943,6 +962,12 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    // NEW: Reuse the existing Settings screen from Home.
+                    showSettings -> {
+
+                        SettingsScreen()
+                    }
+
                     else -> {
 
                         HomeScreen(
@@ -1001,6 +1026,11 @@ class MainActivity : ComponentActivity() {
 
                             onContactsClick = {
                                 showContacts = true
+                            },
+
+                            // NEW: Home screen Settings icon.
+                            onSettingsClick = {
+                                showSettings = true
                             },
 
                             onVoiceMessageReady = { spokenText ->

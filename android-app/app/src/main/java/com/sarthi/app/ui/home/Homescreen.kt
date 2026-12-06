@@ -58,6 +58,7 @@ fun HomeScreen(
     onContactsClick: () -> Unit = {},
     onScreenShareClick: () -> Unit = {},
     onRemindersClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
     onVoiceMessageReady: (String) -> Unit = {},
     voiceResponse: String? = null,
     screenSharingStatus: String = "idle",
@@ -82,8 +83,6 @@ fun HomeScreen(
         mutableStateOf<TextToSpeech?>(null)
     }
 
-    // Identifies the currently active recognition session.
-    // Old callbacks are ignored after a session is cancelled or replaced.
     var recognitionSession by remember {
         mutableIntStateOf(0)
     }
@@ -105,7 +104,6 @@ fun HomeScreen(
         }
     }
 
-    // Initialize Text-to-Speech and its listener.
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
@@ -113,14 +111,12 @@ fun HomeScreen(
 
         engine.setOnUtteranceProgressListener(
             object : UtteranceProgressListener() {
-
                 override fun onStart(utteranceId: String?) {
                     greetingSpeaking = true
                 }
 
                 override fun onDone(utteranceId: String?) {
                     greetingSpeaking = false
-
                     if (voiceMode) {
                         voiceStatus = "Tap the microphone and speak"
                     }
@@ -128,7 +124,6 @@ fun HomeScreen(
 
                 override fun onError(utteranceId: String?) {
                     greetingSpeaking = false
-
                     if (voiceMode) {
                         voiceStatus = "Speech playback failed. Please try again."
                     }
@@ -146,7 +141,6 @@ fun HomeScreen(
         }
     }
 
-    // Start greeting when the user enters voice mode.
     LaunchedEffect(voiceMode, ttsReady) {
         if (voiceMode && ttsReady) {
             val engine = textToSpeech ?: return@LaunchedEffect
@@ -170,7 +164,6 @@ fun HomeScreen(
             }
 
             engine.setSpeechRate(0.9f)
-
             greetingSpeaking = true
             voiceStatus = "Sarathi is greeting you..."
 
@@ -183,18 +176,12 @@ fun HomeScreen(
         }
     }
 
-    // Speak backend responses, including clarification and confirmation questions.
     LaunchedEffect(voiceResponse, ttsReady, voiceMode) {
-        if (
-            voiceMode &&
-            ttsReady &&
-            !voiceResponse.isNullOrBlank()
-        ) {
+        if (voiceMode && ttsReady && !voiceResponse.isNullOrBlank()) {
             val engine = textToSpeech ?: return@LaunchedEffect
 
             speechRecognizer?.cancel()
             listening = false
-
             greetingSpeaking = true
             voiceStatus = "Sarathi is speaking..."
 
@@ -207,77 +194,58 @@ fun HomeScreen(
         }
     }
 
-    // Stop all active voice operations when leaving voice mode.
     fun stopVoiceSession() {
         recognitionSession++
-
         speechRecognizer?.cancel()
         speechRecognizer?.destroy()
         speechRecognizer = null
-
         textToSpeech?.stop()
-
         listening = false
         greetingSpeaking = false
     }
 
-    // Speech recognition.
     fun startVoiceRecognition() {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             voiceStatus = "Speech recognition is not available"
             return
         }
 
-        // Stop any previous speech before listening.
         textToSpeech?.stop()
         greetingSpeaking = false
-
-        // Invalidate and destroy any previous recognition session.
         recognitionSession++
 
         speechRecognizer?.cancel()
         speechRecognizer?.destroy()
 
         val currentSession = recognitionSession
-
-        val recognizer =
-            SpeechRecognizer.createSpeechRecognizer(context)
-
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
         speechRecognizer = recognizer
 
         recognizer.setRecognitionListener(
             object : RecognitionListener {
-
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (currentSession != recognitionSession) return
-
                     listening = true
                     voiceStatus = "I'm listening..."
                 }
 
                 override fun onBeginningOfSpeech() {
                     if (currentSession != recognitionSession) return
-
                     voiceStatus = "I'm listening..."
                 }
 
                 override fun onRmsChanged(rmsdB: Float) {}
-
                 override fun onBufferReceived(buffer: ByteArray?) {}
 
                 override fun onEndOfSpeech() {
                     if (currentSession != recognitionSession) return
-
                     listening = false
                     voiceStatus = "Understanding your words..."
                 }
 
                 override fun onError(error: Int) {
                     if (currentSession != recognitionSession) return
-
-                    // Invalidate this completed recognition session.
                     recognitionSession++
-
                     listening = false
 
                     voiceStatus = when (error) {
@@ -299,10 +267,7 @@ fun HomeScreen(
 
                 override fun onResults(results: Bundle?) {
                     if (currentSession != recognitionSession) return
-
-                    // Invalidate immediately to prevent duplicate processing.
                     recognitionSession++
-
                     listening = false
 
                     val spokenText = results
@@ -316,17 +281,12 @@ fun HomeScreen(
                         voiceStatus = "Processing your request..."
                         onVoiceMessageReady(spokenText)
                     } else {
-                        voiceStatus =
-                            "I didn't catch that. Please try again."
+                        voiceStatus = "I didn't catch that. Please try again."
                     }
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {}
-
-                override fun onEvent(
-                    eventType: Int,
-                    params: Bundle?
-                ) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
             }
         )
 
@@ -337,12 +297,10 @@ fun HomeScreen(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
-
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE,
                 Locale.getDefault().toLanguageTag()
             )
-
             putExtra(
                 RecognizerIntent.EXTRA_PARTIAL_RESULTS,
                 true
@@ -363,18 +321,15 @@ fun HomeScreen(
             }
         }
 
-    // Release speech recognition when this screen is removed.
     DisposableEffect(Unit) {
         onDispose {
             recognitionSession++
-
             speechRecognizer?.cancel()
             speechRecognizer?.destroy()
             speechRecognizer = null
         }
     }
 
-    // VOICE MODE
     if (voiceMode) {
         Column(
             modifier = Modifier
@@ -481,16 +436,12 @@ fun HomeScreen(
                     .clickable {
                         stopVoiceSession()
                         voiceMode = false
-
-                        // Notify MainActivity to cancel pending actions.
                         onVoiceSessionEnd()
                     }
                     .padding(14.dp)
             )
         }
     } else {
-
-        // HOME SCREEN
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -522,7 +473,9 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Text(
                             text = "Hello, there! 👋",
                             fontSize = 26.sp,
@@ -541,8 +494,8 @@ fun HomeScreen(
 
                     Box(
                         modifier = Modifier
-                            .size(52.dp)
-                            .shadow(8.dp, CircleShape)
+                            .size(46.dp)
+                            .shadow(7.dp, CircleShape)
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
@@ -551,13 +504,14 @@ fun HomeScreen(
                                     )
                                 ),
                                 CircleShape
-                            ),
+                            )
+                            .clip(CircleShape)
+                            .clickable(onClick = onSettingsClick),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "S",
-                            fontSize = 25.sp,
-                            fontWeight = FontWeight.Bold,
+                            text = "⚙",
+                            fontSize = 23.sp,
                             color = Color(0xFF7043AD)
                         )
                     }
@@ -615,7 +569,6 @@ fun HomeScreen(
 
                 if (screenSharingStatus != "idle") {
                     Spacer(modifier = Modifier.height(14.dp))
-
                     ScreenSharingStatusMessage(
                         status = screenSharingStatus
                     )
@@ -623,7 +576,6 @@ fun HomeScreen(
 
                 if (!screenAnalysisReply.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(16.dp))
-
                     ScreenAnalysisGuidance(
                         reply = screenAnalysisReply
                     )
@@ -649,7 +601,6 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Contacts floating button
                 Box(
                     modifier = Modifier
                         .size(62.dp)
@@ -673,7 +624,6 @@ fun HomeScreen(
                     )
                 }
 
-                // Reminders floating button
                 Box(
                     modifier = Modifier
                         .size(62.dp)
@@ -701,9 +651,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun ScreenAnalysisGuidance(
-    reply: String
-) {
+private fun ScreenAnalysisGuidance(reply: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -730,9 +678,7 @@ private fun ScreenAnalysisGuidance(
 }
 
 @Composable
-private fun ScreenSharingStatusMessage(
-    status: String
-) {
+private fun ScreenSharingStatusMessage(status: String) {
     val message = when (status) {
         "active" -> "●  Sarathi is viewing your screen."
         "stopped" -> "Screen sharing has stopped."
@@ -772,9 +718,7 @@ private fun ScreenSharingStatusMessage(
 }
 
 @Composable
-private fun BellIcon(
-    modifier: Modifier = Modifier
-) {
+private fun BellIcon(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val bellPath = Path().apply {
             moveTo(size.width * 0.5f, size.height * 0.12f)
