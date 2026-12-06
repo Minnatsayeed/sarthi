@@ -133,5 +133,60 @@ class TestResponseHandler(unittest.TestCase):
         self.assertIn("Preferred language: English", prompt)
 
 
+
+try:
+    from app.response_handler import (
+        build_screen_guidance_instruction,
+    )
+except ModuleNotFoundError:
+    from backend.app.response_handler import (
+        build_screen_guidance_instruction,
+    )
+
+
+class TestScreenGuidanceInstruction(unittest.TestCase):
+
+    def setUp(self):
+        self.instruction = build_screen_guidance_instruction().lower()
+
+    def test_identifies_visible_ui_elements(self):
+        for element in (
+            "buttons",
+            "icons",
+            "menus",
+            "text fields",
+            "labels",
+        ):
+            with self.subTest(element=element):
+                self.assertIn(element, self.instruction)
+
+    def test_guidance_must_be_grounded_in_visible_elements(self):
+        self.assertIn("visible on the screen", self.instruction)
+        self.assertIn("never invent", self.instruction)
+
+    def test_gives_one_action_at_a_time(self):
+        self.assertIn("one action at a time", self.instruction)
+
+    def test_handles_uncertain_screen_elements(self):
+        self.assertIn("uncertain", self.instruction)
+        self.assertIn("ask the user", self.instruction)
+
+    def test_handles_unexpected_screen_changes(self):
+        self.assertIn("screen changes", self.instruction)
+        self.assertIn("reassess", self.instruction)
+
+    def test_supports_multiple_languages(self):
+        for language in ("english", "hindi", "bengali"):
+            with self.subTest(language=language):
+                self.assertIn(language, self.instruction)
+
+    def test_protects_sensitive_information(self):
+        self.assertIn("passwords", self.instruction)
+        self.assertIn("otp", self.instruction)
+        self.assertIn("pin", self.instruction)
+
+    def test_does_not_claim_to_perform_device_actions(self):
+        self.assertIn("never claim", self.instruction)
+
 if __name__ == "__main__":
     unittest.main()
