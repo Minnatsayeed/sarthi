@@ -135,3 +135,23 @@ These features will be implemented in future development phases.
 
 ### Status
 Phase 3 testing completed.
+
+
+## Phase 4 – Smart Reminders
+
+### Features
+- Create, edit, delete and complete reminders
+- Natural-language reminder requests
+- English and Hindi language support
+- Date and time clarification
+- Android notification support
+- Reminder persistence
+
+### Known Limitations
+- Bengali reminder requests are not understood correctly.
+- Bengali language support requires further improvement.
+
+### Testing
+- Phase 4 testing completed
+- Reminder functionality and language handling tested
+- Bengali language issue documented for future improvement
