@@ -18,6 +18,7 @@ from app.response_handler import (
     build_screen_guidance_instruction,
 )
 from app.reminders import router as reminders_router
+from app.actions import create_actions_router
 
 
 # Configure logging
@@ -58,6 +59,56 @@ def startup():
 conversations = {}
 conversation_owners = {}
 
+
+def get_action_conversation_context(
+    conversation_id: str | None,
+    user_id: str,
+) -> str | None:
+    """Retrieve recent conversation history after checking ownership."""
+
+    if not conversation_id:
+        return None
+
+    if conversation_id not in conversations:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found.",
+        )
+
+    if conversation_owners.get(conversation_id) != user_id:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to access this conversation.",
+        )
+
+    history = conversations.get(conversation_id, [])
+
+    if not history:
+        return None
+
+    recent_turns = history[-10:]
+    context_parts = []
+
+    for turn in recent_turns:
+        user_message = turn.get("user")
+        assistant_message = turn.get("assistant")
+
+        if user_message:
+            context_parts.append(f"User: {user_message}")
+
+        if assistant_message:
+            context_parts.append(f"Assistant: {assistant_message}")
+
+    return "\n".join(context_parts) or None
+
+
+app.include_router(
+    create_actions_router(
+        client=client,
+        model_name=MODEL_NAME,
+        get_context=get_action_conversation_context,
+    )
+)
 SYSTEM_INSTRUCTION = """
 You are Sarthi, a friendly and patient AI smartphone companion.
 
@@ -314,30 +365,10 @@ def save_preferences(user_id: str, preferences: PreferencesRequest):
     finally:
         connection.close()
 
-
-# Retrieve saved user preferences
+# Retrieve saved user preferences or defaults for new users
 @app.get("/users/{user_id}/preferences")
 def get_preferences(user_id: str):
-
-    connection = get_db_connection()
-
-    try:
-        result = connection.execute(
-            "SELECT * FROM user_preferences WHERE user_id = ?",
-            (user_id,)
-        ).fetchone()
-
-        if result is None:
-            raise HTTPException(
-                status_code=404,
-                detail="User preferences not found."
-            )
-
-        return dict(result)
-
-    finally:
-        connection.close()
-
+    return get_user_preferences(user_id)
 
 # Screen-sharing image analysis
 @app.post(

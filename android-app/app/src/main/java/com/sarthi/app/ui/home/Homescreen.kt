@@ -54,9 +54,12 @@ private val MutedText = Color(0xFF82778C)
 @Composable
 fun HomeScreen(
     onTalkClick: () -> Unit = {},
+    onVoiceSessionEnd: () -> Unit = {},
+    onContactsClick: () -> Unit = {},
     onScreenShareClick: () -> Unit = {},
     onRemindersClick: () -> Unit = {},
     onVoiceMessageReady: (String) -> Unit = {},
+    voiceResponse: String? = null,
     screenSharingStatus: String = "idle",
     screenAnalysisReply: String? = null
 ) {
@@ -79,18 +82,10 @@ fun HomeScreen(
         mutableStateOf<TextToSpeech?>(null)
     }
 
-    DisposableEffect(context) {
-        val engine = TextToSpeech(context) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
-        }
-
-        textToSpeech = engine
-
-        onDispose {
-            engine.stop()
-            engine.shutdown()
-            textToSpeech = null
-        }
+    // Identifies the currently active recognition session.
+    // Old callbacks are ignored after a session is cancelled or replaced.
+    var recognitionSession by remember {
+        mutableIntStateOf(0)
     }
 
     val deviceLanguage = remember {
@@ -99,18 +94,65 @@ fun HomeScreen(
 
     val greeting = remember(deviceLanguage) {
         when (deviceLanguage) {
-            "hi" -> "नमस्ते! मैं सारथि हूँ। मैं आपकी बात सुनने और मदद करने के लिए यहाँ हूँ।"
-            "bn" -> "নমস্কার! আমি সারথি। আপনার কথা শুনতে এবং সাহায্য করতে আমি এখানে আছি।"
-            else -> "Hello! I'm Sarathi. I'm here to listen and help you. How can I assist you today?"
+            "hi" ->
+                "नमस्ते! मैं सारथि हूँ। मैं आपकी बात सुनने और मदद करने के लिए यहाँ हूँ।"
+
+            "bn" ->
+                "নমস্কার! আমি সারথি। আপনার কথা শুনতে এবং সাহায্য করতে আমি এখানে আছি।"
+
+            else ->
+                "Hello! I'm Sarathi. I'm here to listen and help you. How can I assist you today?"
         }
     }
 
+    // Initialize Text-to-Speech and its listener.
+    DisposableEffect(context) {
+        val engine = TextToSpeech(context) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+        }
+
+        engine.setOnUtteranceProgressListener(
+            object : UtteranceProgressListener() {
+
+                override fun onStart(utteranceId: String?) {
+                    greetingSpeaking = true
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    greetingSpeaking = false
+
+                    if (voiceMode) {
+                        voiceStatus = "Tap the microphone and speak"
+                    }
+                }
+
+                override fun onError(utteranceId: String?) {
+                    greetingSpeaking = false
+
+                    if (voiceMode) {
+                        voiceStatus = "Speech playback failed. Please try again."
+                    }
+                }
+            }
+        )
+
+        textToSpeech = engine
+
+        onDispose {
+            engine.stop()
+            engine.shutdown()
+            textToSpeech = null
+            ttsReady = false
+        }
+    }
+
+    // Start greeting when the user enters voice mode.
     LaunchedEffect(voiceMode, ttsReady) {
         if (voiceMode && ttsReady) {
             val engine = textToSpeech ?: return@LaunchedEffect
 
-            greetingSpeaking = true
-            voiceStatus = "Sarathi is greeting you..."
+            speechRecognizer?.cancel()
+            listening = false
 
             val locale = when (deviceLanguage) {
                 "hi" -> Locale("hi", "IN")
@@ -129,23 +171,8 @@ fun HomeScreen(
 
             engine.setSpeechRate(0.9f)
 
-            engine.setOnUtteranceProgressListener(
-                object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        greetingSpeaking = true
-                    }
-
-                    override fun onDone(utteranceId: String?) {
-                        greetingSpeaking = false
-                        voiceStatus = "Tap the microphone and speak"
-                    }
-
-                    override fun onError(utteranceId: String?) {
-                        greetingSpeaking = false
-                        voiceStatus = "Tap the microphone and speak"
-                    }
-                }
-            )
+            greetingSpeaking = true
+            voiceStatus = "Sarathi is greeting you..."
 
             engine.speak(
                 greeting,
@@ -156,13 +183,62 @@ fun HomeScreen(
         }
     }
 
+    // Speak backend responses, including clarification and confirmation questions.
+    LaunchedEffect(voiceResponse, ttsReady, voiceMode) {
+        if (
+            voiceMode &&
+            ttsReady &&
+            !voiceResponse.isNullOrBlank()
+        ) {
+            val engine = textToSpeech ?: return@LaunchedEffect
+
+            speechRecognizer?.cancel()
+            listening = false
+
+            greetingSpeaking = true
+            voiceStatus = "Sarathi is speaking..."
+
+            engine.speak(
+                voiceResponse,
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                UUID.randomUUID().toString()
+            )
+        }
+    }
+
+    // Stop all active voice operations when leaving voice mode.
+    fun stopVoiceSession() {
+        recognitionSession++
+
+        speechRecognizer?.cancel()
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+
+        textToSpeech?.stop()
+
+        listening = false
+        greetingSpeaking = false
+    }
+
+    // Speech recognition.
     fun startVoiceRecognition() {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             voiceStatus = "Speech recognition is not available"
             return
         }
 
+        // Stop any previous speech before listening.
+        textToSpeech?.stop()
+        greetingSpeaking = false
+
+        // Invalidate and destroy any previous recognition session.
+        recognitionSession++
+
+        speechRecognizer?.cancel()
         speechRecognizer?.destroy()
+
+        val currentSession = recognitionSession
 
         val recognizer =
             SpeechRecognizer.createSpeechRecognizer(context)
@@ -171,30 +247,62 @@ fun HomeScreen(
 
         recognizer.setRecognitionListener(
             object : RecognitionListener {
+
                 override fun onReadyForSpeech(params: Bundle?) {
+                    if (currentSession != recognitionSession) return
+
                     listening = true
                     voiceStatus = "I'm listening..."
                 }
 
                 override fun onBeginningOfSpeech() {
+                    if (currentSession != recognitionSession) return
+
                     voiceStatus = "I'm listening..."
                 }
 
                 override fun onRmsChanged(rmsdB: Float) {}
+
                 override fun onBufferReceived(buffer: ByteArray?) {}
 
                 override fun onEndOfSpeech() {
+                    if (currentSession != recognitionSession) return
+
                     listening = false
                     voiceStatus = "Understanding your words..."
                 }
 
                 override fun onError(error: Int) {
+                    if (currentSession != recognitionSession) return
+
+                    // Invalidate this completed recognition session.
+                    recognitionSession++
+
                     listening = false
-                    voiceStatus =
-                        "I couldn't hear that. Please try again."
+
+                    voiceStatus = when (error) {
+                        SpeechRecognizer.ERROR_NO_MATCH,
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                            "I couldn't hear that. Please try again."
+
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+                            "Microphone permission is needed."
+
+                        SpeechRecognizer.ERROR_NETWORK,
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                            "Network problem. Please try again."
+
+                        else ->
+                            "Speech recognition failed. Please try again."
+                    }
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (currentSession != recognitionSession) return
+
+                    // Invalidate immediately to prevent duplicate processing.
+                    recognitionSession++
+
                     listening = false
 
                     val spokenText = results
@@ -205,7 +313,7 @@ fun HomeScreen(
                         ?.trim()
 
                     if (!spokenText.isNullOrBlank()) {
-                        voiceStatus = "Opening your conversation..."
+                        voiceStatus = "Processing your request..."
                         onVoiceMessageReady(spokenText)
                     } else {
                         voiceStatus =
@@ -214,7 +322,11 @@ fun HomeScreen(
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
+
+                override fun onEvent(
+                    eventType: Int,
+                    params: Bundle?
+                ) {}
             }
         )
 
@@ -225,10 +337,12 @@ fun HomeScreen(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
+
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE,
                 Locale.getDefault().toLanguageTag()
             )
+
             putExtra(
                 RecognizerIntent.EXTRA_PARTIAL_RESULTS,
                 true
@@ -242,19 +356,25 @@ fun HomeScreen(
         rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) { granted ->
-            if (granted) {
+            if (granted && voiceMode) {
                 startVoiceRecognition()
-            } else {
+            } else if (!granted) {
                 voiceStatus = "Microphone permission is needed"
             }
         }
 
+    // Release speech recognition when this screen is removed.
     DisposableEffect(Unit) {
         onDispose {
+            recognitionSession++
+
+            speechRecognizer?.cancel()
             speechRecognizer?.destroy()
+            speechRecognizer = null
         }
     }
 
+    // VOICE MODE
     if (voiceMode) {
         Column(
             modifier = Modifier
@@ -359,16 +479,18 @@ fun HomeScreen(
                 modifier = Modifier
                     .clip(RoundedCornerShape(30.dp))
                     .clickable {
-                        speechRecognizer?.cancel()
-                        textToSpeech?.stop()
-                        listening = false
-                        greetingSpeaking = false
+                        stopVoiceSession()
                         voiceMode = false
+
+                        // Notify MainActivity to cancel pending actions.
+                        onVoiceSessionEnd()
                     }
                     .padding(14.dp)
             )
         }
     } else {
+
+        // HOME SCREEN
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -499,7 +621,6 @@ fun HomeScreen(
                     )
                 }
 
-                // Display the AI-generated screen guidance.
                 if (!screenAnalysisReply.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(16.dp))
 
@@ -521,31 +642,59 @@ fun HomeScreen(
                 )
             }
 
-            Box(
+            Row(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 22.dp, bottom = 22.dp)
-                    .size(62.dp)
-                    .shadow(
-                        elevation = 12.dp,
-                        shape = CircleShape
-                    )
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color(0xFFCB8AF0),
-                                Color(0xFFAA62DF),
-                                Color(0xFF8548C9)
-                            )
-                        ),
-                        CircleShape
-                    )
-                    .clickable(onClick = onRemindersClick),
-                contentAlignment = Alignment.Center
+                    .padding(end = 22.dp, bottom = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                BellIcon(
-                    modifier = Modifier.size(29.dp)
-                )
+                // Contacts floating button
+                Box(
+                    modifier = Modifier
+                        .size(62.dp)
+                        .shadow(12.dp, CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFFCB8AF0),
+                                    Color(0xFFAA62DF),
+                                    Color(0xFF8548C9)
+                                )
+                            ),
+                            CircleShape
+                        )
+                        .clickable(onClick = onContactsClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "👥",
+                        fontSize = 27.sp
+                    )
+                }
+
+                // Reminders floating button
+                Box(
+                    modifier = Modifier
+                        .size(62.dp)
+                        .shadow(12.dp, CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFFCB8AF0),
+                                    Color(0xFFAA62DF),
+                                    Color(0xFF8548C9)
+                                )
+                            ),
+                            CircleShape
+                        )
+                        .clickable(onClick = onRemindersClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BellIcon(
+                        modifier = Modifier.size(29.dp)
+                    )
+                }
             }
         }
     }
