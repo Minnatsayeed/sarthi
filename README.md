@@ -123,3 +123,15 @@ The following features are not yet implemented:
 - Further testing and improvements are required.
 
 These features will be implemented in future development phases.
+
+
+
+## Phase 3 – Voice Integration
+
+### Testing
+- Voice input and output tested.
+- English, Hindi and Bengali language support tested.
+- Microphone permissions and speech recognition errors checked.
+
+### Status
+Phase 3 testing completed.
