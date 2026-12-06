@@ -42,6 +42,8 @@ import java.util.Locale
 import java.io.IOException
 import retrofit2.HttpException
 import androidx.compose.runtime.remember
+import android.speech.tts.TextToSpeech
+
 // SARATHI COLOUR PALETTE
 
 private val SarathiBackground = Color(0xFFF7F6F0)
@@ -62,12 +64,41 @@ data class ChatMessage(
 fun ChatScreen() {
 
     val context = LocalContext.current
+    var textToSpeech by remember {
+        mutableStateOf<TextToSpeech?>(null)
+    }
+    DisposableEffect(context) {
+        val tts = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                textToSpeech?.setLanguage(Locale.getDefault())
+            }
+        }
+
+        textToSpeech = tts
+
+        onDispose {
+            tts.stop()
+            tts.shutdown()
+            textToSpeech = null
+        }
+    }
     val userId: String = getOrCreateUserId(context)
     val scope = rememberCoroutineScope()
 
     var message by remember { mutableStateOf("") }
     var nextId by remember { mutableStateOf(1L) }
     val chatRepository = remember { ChatRepository() }
+    var speechSpeed by remember {
+        mutableStateOf("normal")
+    }
+    LaunchedEffect(userId) {
+        try {
+            val preferences = chatRepository.getUserPreferences(userId)
+            speechSpeed = preferences.speech_speed
+        } catch (e: Exception) {
+            Log.e("SarathiTTS", "Unable to load speech speed", e)
+        }
+    }
 
     var conversationId by remember {
         mutableStateOf<String?>(null)
@@ -272,6 +303,25 @@ fun ChatScreen() {
 
 // SEND MESSAGE TO BACKEND
 
+    fun speakText(text: String) {
+
+        val speechRate = when (speechSpeed.lowercase()) {
+            "slow" -> 0.75f
+            "normal" -> 1.0f
+            "fast" -> 1.25f
+            else -> 1.0f
+        }
+
+        textToSpeech?.setSpeechRate(speechRate)
+
+        textToSpeech?.speak(
+            text,
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "SARATHI_REPLY"
+        )
+    }
+
     fun sendMessage() {
 
         val userMessage = message.trim()
@@ -313,6 +363,7 @@ fun ChatScreen() {
                     text = response.reply,
                     isUser = false
                 )
+                speakText(response.reply)
 
                 nextId++
 
@@ -362,6 +413,8 @@ fun ChatScreen() {
             isSending = false
         }
     }
+
+
 
 
     // NEW CHAT
