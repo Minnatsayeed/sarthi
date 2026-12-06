@@ -1,3 +1,4 @@
+
 package com.sarthi.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -9,18 +10,18 @@ import androidx.compose.ui.graphics.Color
 
 private val LightColorScheme = lightColorScheme(
     primary = SagePrimary,
-    onPrimary = Color.White,
+    onPrimary = SageForest,
 
     primaryContainer = SageUserBubble,
     onPrimaryContainer = SageForest,
 
     secondary = SageSecondary,
-    onSecondary = Color.White,
+    onSecondary = SageForest,
 
-    secondaryContainer = Color(0xFFECEFE6),
+    secondaryContainer = SarathiMint,
     onSecondaryContainer = SageForest,
 
-    tertiary = Color(0xFF8B7567),
+    tertiary = Pink40,
     onTertiary = Color.White,
 
     background = SageBackground,
@@ -29,7 +30,7 @@ private val LightColorScheme = lightColorScheme(
     surface = SageSurface,
     onSurface = SageText,
 
-    surfaceVariant = Color(0xFFECEAE2),
+    surfaceVariant = SarathiLavender,
     onSurfaceVariant = SageMuted,
 
     outline = SageBorder
@@ -40,21 +41,21 @@ private val DarkColorScheme = darkColorScheme(
     onPrimary = SageForest,
 
     secondary = SageSecondary,
-    onSecondary = Color(0xFF172019),
+    onSecondary = SageForest,
 
     tertiary = Pink80,
-    onTertiary = Color(0xFF241D18),
+    onTertiary = SageForest,
 
-    background = Color(0xFF202720),
-    onBackground = Color(0xFFF1F0E9),
+    background = Color(0xFF211B29),
+    onBackground = Color(0xFFF8F2FC),
 
-    surface = Color(0xFF283129),
-    onSurface = Color(0xFFF1F0E9),
+    surface = Color(0xFF2C2436),
+    onSurface = Color(0xFFF8F2FC),
 
-    surfaceVariant = Color(0xFF39443A),
-    onSurfaceVariant = Color(0xFFD0D7CC),
+    surfaceVariant = Color(0xFF40364C),
+    onSurfaceVariant = Color(0xFFD9CDE5),
 
-    outline = Color(0xFF687768)
+    outline = Color(0xFF756783)
 )
 
 @Composable

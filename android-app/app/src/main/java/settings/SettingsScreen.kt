@@ -1,72 +1,105 @@
+
 package com.sarthi.app.ui.settings
 
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import com.sarthi.app.ChatRepository
-import com.sarthi.app.UserPreferences
 import com.sarthi.app.getOrCreateUserId
+import com.sarthi.app.UserPreferences
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
 
+private val SettingsBackground = Color(0xFFF3EEFC)
+private val SettingsPurple = Color(0xFF8062B0)
+private val SettingsText = Color(0xFF30263B)
+private val SettingsSecondary = Color(0xFF82778C)
+private val SettingsBorder = Color(0xFFE5D9F1)
+private val SettingsSelected = Color(0xFFE6D8FA)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen() {
+
+    val context = LocalContext.current
+    val userId = remember { getOrCreateUserId(context) }
+    val repository = remember { ChatRepository() }
+    val scope = rememberCoroutineScope()
 
     var language by remember { mutableStateOf("English") }
     var explanation by remember { mutableStateOf("Simple") }
     var instruction by remember { mutableStateOf("Step-by-step") }
     var speechSpeed by remember { mutableStateOf("Normal") }
-    val context = LocalContext.current
-    val userId = getOrCreateUserId(context)
-    val repository = remember { ChatRepository() }
-    val scope = rememberCoroutineScope()
 
-    var isLoading by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(true) }
     var isSaving by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf("") }
-    LaunchedEffect(userId) {
-        isLoading = true
-        statusMessage = ""
 
+    LaunchedEffect(userId) {
         try {
-            val preferences = try {
-                repository.getUserPreferences(userId)
-            } catch (e: retrofit2.HttpException) {
-                if (e.code() == 404) {
+            val preferences = repository.getUserPreferences(userId)
+
+            language = preferences.preferred_language
+            explanation = preferences.explanation_level.replaceFirstChar {
+                it.uppercase()
+            }
+            instruction = if (
+                preferences.instruction_style == "step_by_step"
+            ) {
+                "Step-by-step"
+            } else {
+                "Normal"
+            }
+            speechSpeed = preferences.speech_speed.replaceFirstChar {
+                it.uppercase()
+            }
+
+        } catch (e: Exception) {
+
+            if (e is HttpException && e.code() == 404) {
+                try {
                     repository.updateUserPreferences(
                         userId,
                         UserPreferences()
                     )
 
-                    repository.getUserPreferences(userId)
-                } else {
-                    throw e
+                    val preferences =
+                        repository.getUserPreferences(userId)
+
+                    language = preferences.preferred_language
+                    explanation = preferences.explanation_level.replaceFirstChar {
+                        it.uppercase()
+                    }
+                    instruction = if (
+                        preferences.instruction_style == "step_by_step"
+                    ) {
+                        "Step-by-step"
+                    } else {
+                        "Normal"
+                    }
+                    speechSpeed = preferences.speech_speed.replaceFirstChar {
+                        it.uppercase()
+                    }
+
+                } catch (error: Exception) {
+                    statusMessage = "Could not load preferences."
                 }
-            }
-
-            language = preferences.preferred_language
-
-            explanation = preferences.explanation_level
-                .replaceFirstChar { it.uppercase() }
-
-            instruction = if (preferences.instruction_style == "step_by_step") {
-                "Step-by-step"
             } else {
-                "Normal"
+                statusMessage = "Could not load preferences."
             }
 
-            speechSpeed = preferences.speech_speed
-                .replaceFirstChar { it.uppercase() }
-        } catch (e: Exception) {
-            statusMessage = "Could not load preferences: ${e.message}"
         } finally {
             isLoading = false
         }
@@ -75,164 +108,235 @@ fun SettingsScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(SettingsBackground)
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+            .padding(horizontal = 20.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
 
         Text(
             text = "Settings",
-            style = MaterialTheme.typography.headlineLarge
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold,
+            color = SettingsText
         )
 
         Text(
-            text = "Preferred Language",
-            style = MaterialTheme.typography.titleLarge
+            text = "Make Sarathi feel right for you",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            color = SettingsSecondary
         )
 
-        Row {
-            listOf("English", "Hindi", "Bengali").forEach {
-                FilterChip(
-                    selected = language == it,
-                    onClick = { language = it },
-                    label = {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                    },
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        labelColor = Color.DarkGray,
-                        selectedLabelColor = Color(0xFF2E7D32)
-                    )
-                )
-            }
-        }
-
-        Text(
-            text = "Explanation Level",
-            style = MaterialTheme.typography.titleLarge
-        )
-
-        Row {
-            listOf("Simple", "Detailed").forEach {
-                FilterChip(
-                    selected = explanation == it,
-                    onClick = { explanation = it },
-                    label = {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                    },
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        labelColor = Color.DarkGray,
-                        selectedLabelColor = Color(0xFF2E7D32)
-                    )
-                )
-            }
-        }
-
-        Text(
-            text = "Instruction Style",
-            style = MaterialTheme.typography.titleLarge
-        )
-
-        Row {
-            listOf("Step-by-step", "Normal").forEach {
-                FilterChip(
-                    selected = instruction == it,
-                    onClick = { instruction = it },
-                    label = {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                    },
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        labelColor = Color.DarkGray,
-                        selectedLabelColor = Color(0xFF2E7D32)
-                    )
-                )
-            }
-        }
-
-        Text(
-            text = "Speech Speed",
-            style = MaterialTheme.typography.titleLarge
-        )
-
-        Row {
-            listOf("Slow", "Normal", "Fast").forEach {
-                FilterChip(
-                    selected = speechSpeed == it,
-                    onClick = { speechSpeed = it },
-                    label = {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                    },
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        labelColor = Color.DarkGray,
-                        selectedLabelColor = Color(0xFF2E7D32)
-                    )
-                )
-            }
-        }
         if (isLoading) {
-            CircularProgressIndicator()
-        }
 
-        if (statusMessage.isNotEmpty()) {
-            Text(
-                text = statusMessage,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
-        }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 40.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CircularProgressIndicator(
+                    color = SettingsPurple
+                )
+            }
 
-        Button(
-            onClick = {
-                scope.launch {
-                    isSaving = true
-                    statusMessage = ""
+        } else {
 
-                    try {
-                        repository.updateUserPreferences(
-                            userId,
-                            UserPreferences(
-                                preferred_language = language,
-                                explanation_level = explanation.lowercase(),
-                                instruction_style = if (instruction == "Step-by-step") {
-                                    "step_by_step"
-                                } else {
-                                    "normal"
-                                },
-                                speech_speed = speechSpeed.lowercase()
+            PreferenceCard(title = "Preferred Language") {
+                PreferenceOptions(
+                    options = listOf("English", "Hindi", "Bengali"),
+                    selectedOption = language,
+                    onOptionSelected = { language = it }
+                )
+            }
+
+            PreferenceCard(title = "Explanation Level") {
+                PreferenceOptions(
+                    options = listOf("Simple", "Detailed"),
+                    selectedOption = explanation,
+                    onOptionSelected = { explanation = it }
+                )
+            }
+
+            PreferenceCard(title = "Instruction Style") {
+                PreferenceOptions(
+                    options = listOf("Step-by-step", "Normal"),
+                    selectedOption = instruction,
+                    onOptionSelected = { instruction = it }
+                )
+            }
+
+            PreferenceCard(title = "Speech Speed") {
+                PreferenceOptions(
+                    options = listOf("Slow", "Normal", "Fast"),
+                    selectedOption = speechSpeed,
+                    onOptionSelected = { speechSpeed = it }
+                )
+            }
+
+            Button(
+                onClick = {
+                    scope.launch {
+                        isSaving = true
+                        statusMessage = ""
+
+                        try {
+                            repository.updateUserPreferences(
+                                userId,
+                                UserPreferences(
+                                    preferred_language = language,
+                                    explanation_level = explanation.lowercase(),
+                                    instruction_style =
+                                        if (instruction == "Step-by-step") {
+                                            "step_by_step"
+                                        } else {
+                                            "normal"
+                                        },
+                                    speech_speed = speechSpeed.lowercase()
+                                )
                             )
-                        )
 
-                        statusMessage = "Preferences saved successfully!"
+                            statusMessage =
+                                "Preferences saved successfully!"
 
-                    } catch (e: Exception) {
-                        statusMessage = "Failed to save: ${e.message}\n${(e as? retrofit2.HttpException)?.response()?.errorBody()?.string()}"
-                    } finally {
-                        isSaving = false
+                        } catch (e: Exception) {
+                            statusMessage =
+                                "Could not save preferences: ${e.message}"
+                        } finally {
+                            isSaving = false
+                        }
                     }
+                },
+                enabled = !isSaving,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(58.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SettingsPurple,
+                    contentColor = Color.White
+                )
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text(
+                        text = "Save Preferences",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
-            },
+            }
+
+            if (statusMessage.isNotEmpty()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.White
+                ) {
+                    Text(
+                        text = statusMessage,
+                        modifier = Modifier.padding(16.dp),
+                        color = SettingsText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreferenceCard(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 2.dp
+        )
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp),
-            enabled = !isSaving && !isLoading
+                .padding(18.dp),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(if (isSaving) "Saving..." else "Save Preferences")
-        }
 
+            Text(
+                text = title,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = SettingsText,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Start
+            )
+
+            content()
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PreferenceOptions(
+    options: List<String>,
+    selectedOption: String,
+    onOptionSelected: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        options.forEach { option ->
+
+            val isSelected = option == selectedOption
+
+            FilterChip(
+                modifier = Modifier.weight(1f),
+                selected = isSelected,
+                onClick = {
+                    onOptionSelected(option)
+                },
+                label = {
+                    Text(
+                        text = option,
+                        modifier = Modifier.fillMaxWidth(),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center
+                    )
+                },
+                shape = RoundedCornerShape(14.dp),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = SettingsSelected,
+                    selectedLabelColor = SettingsPurple,
+                    containerColor = Color.White,
+                    labelColor = SettingsSecondary
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = isSelected,
+                    borderColor = SettingsBorder,
+                    selectedBorderColor = SettingsPurple
+                )
+            )
+        }
     }
 }
