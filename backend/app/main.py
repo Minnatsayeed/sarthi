@@ -19,6 +19,7 @@ from app.response_handler import (
 )
 from app.reminders import router as reminders_router
 from app.actions import create_actions_router
+from app.olostep_service import answer_question, OlostepServiceError
 
 
 # Configure logging
@@ -233,6 +234,19 @@ class PreferencesRequest(BaseModel):
         "slow", "normal", "fast"
     ] = "slow"
 
+class OlostepResearchRequest(BaseModel):
+    user_id: str = Field(min_length=1)
+    task: str = Field(min_length=5, max_length=1000)
+
+    @field_validator("user_id", "task")
+    @classmethod
+    def validate_fields(cls, value):
+        value = value.strip()
+
+        if not value:
+            raise ValueError("Field cannot be empty.")
+
+        return value
 
 # Home endpoint
 @app.get("/")
@@ -246,6 +260,24 @@ def health():
     return {
         "status": "healthy",
         "project": "Sarthi"
+    }
+
+# Olostep web research endpoint
+@app.post("/olostep/research")
+def olostep_research(request: OlostepResearchRequest):
+
+    try:
+        result = answer_question(request.task)
+
+    except OlostepServiceError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=str(exc)
+        )
+
+    return {
+        "answer": result["answer"],
+        "sources": result["sources"]
     }
 
 
